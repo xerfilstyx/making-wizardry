@@ -3,7 +3,7 @@ public class Character {
     // 주요 학습 목표: 상속의 함정과 컴포지션 기법
 
     /*
-    상속의 한계: 1) 전직 불가(자바의 특성상 객체의 클래스 타입을 중간에 변경하는 것은 불가하기에, 캐릭터 기존 객체를 파괴하고 새로 만들어야 한다는 의미가 된다) 2) 조합의 폭발(종족, 직업 등을 전부 상속으로 풀면 수십 개의 자식 클래스들을 생성하여 조합해야 한다)
+    상속의 한계: 1) 전직 불가(자바의 특성상 객체의 클래스 타입을 중간에 변경하는 것은 불가하기에, 캐릭터 기존 객체를 파괴하고 새로 만들어야 한다는 의미가 된다) 2) 조합의 폭발(종족, 직업, 장비 등을 전부 상속으로 풀면 수십 개의 자식 클래스들을 생성하여 조합해야 한다)
 
     따라서 객체지향에선 상속(is-a)을 피하고 조합(has-a)을 우선하는 것이 합리적이다.
 
@@ -17,8 +17,10 @@ public class Character {
     private boolean isAlive;
     private int maxStamina;
     private int currentStamina;
+    private int staminaCost;
 
     private Weapon equippedWeapon;      // 무기 객체를 부품처럼 소유, null은 맨손에 대응
+    private Armor equippedArmor;        // 방어구 객체 컴포지션
 
     public Character(String name, int maxHp, int strength, int maxStamina) {
         this.name = name;
@@ -28,13 +30,55 @@ public class Character {
         this.isAlive = true;
         this.maxStamina = maxStamina;
         this.currentStamina = maxStamina;
+        this.staminaCost = 5;               // 맨손 공격은 기력 5 소모
         this.equippedWeapon = null;         // 캐릭터 생성시에는 맨손
+        this.equippedArmor = null;          // 캐릭터 생성시에는 맨몸
     }
 
     // 무기 장착 메서드 구현
     public void equipWeapon(Weapon weapon) {
+
+        // 대상의 생존 여부 검사
+        if (!this.isAlive) {
+            System.out.println(this.name + "은(는) 이미 쓰러져 있어 무기를 장착할 수 없습니다!");
+            return;
+        }
+
+        // 기존 무기 착용 여부에 따른 메시지 출력 처리
+        if (this.equippedWeapon != null) {
+            System.out.println(this.name + "은(는) 기존 무기 [" + this.equippedWeapon.getName() + "]을(를) 벗고 새로운 무기 [" + weapon.getName() + "]을(를) 장착했습니다.");
+
+            // 기존 장착 무기를 해제하면 이로 인한 기력 소모량, 데미지를 원래 값으로 원복하는 로직이 필요
+            this.staminaCost -= this.equippedWeapon.getStaminaCost();
+            this.strength -= this.equippedWeapon.getBonusDamage();
+        } else {
+            System.out.println(this.name + "은(는) 새로운 무기 [" + weapon.getName() + "]을(를) 장착했습니다.");
+        }
+
+        // 대상의 새로운 무기 착용 및 기력 소모량, 피해량 계산
         this.equippedWeapon = weapon;
-        System.out.println(this.name + "이(가) [" + weapon.getName() + "]을(를) 장착했습니다!");
+
+    }
+
+    // 방어구 장착 메서드 구현
+    public void equipArmor(Armor armor) {
+
+        // 대상의 생존 여부 검사
+        if (!this.isAlive) {
+            System.out.println(this.name + "은(는) 이미 쓰러져 있어 방어구를 장착할 수 없습니다!");
+            return;
+        }
+
+        // 기존 방어구 착용 여부에 따른 메시지 출력 처리
+        if (this.equippedArmor != null) {
+            System.out.println(this.name + "은(는) 기존 방어구 [" + this.equippedArmor.getName() + "]을(를) 벗고 새로운 방어구 [" + armor.getName() + "]을(를) 장착했습니다.");
+        } else {
+            System.out.println(this.name + "은(는) 새로운 방어구 [" + armor.getName() + "]을(를) 장착했습니다.");
+        }
+
+        // 대상의 새로운 방어구 착용
+        this.equippedArmor = armor;
+
     }
 
     // 공격 로직 수정: 무기 유무에 따라 데미지와 기력 소모를 동적으로 처리
@@ -51,11 +95,6 @@ public class Character {
             return;
         }
 
-        if (this.currentStamina < 10) {
-            System.out.println(this.name + "은(는) 기력이 부족하여 공격할 수 없습니다!");
-            return;
-        }
-
         // 1. 무기 착용 여부에 따라 기력 소모량과 데미지 계산
         int requiredStamina = (this.equippedWeapon != null)
                 ? this.equippedWeapon.getStaminaCost() : 5;     // 맨손의 경우 기력 소모량 5
@@ -64,7 +103,7 @@ public class Character {
 
         // 2. 기력 소모량 검증 로직
         if (this.currentStamina < requiredStamina) {
-            System.out.println(this.name + "은(는) 스태미너가 부족합니다! (필요: " + requiredStamina + ", 현재: " + this.currentStamina + ")");
+            System.out.println(this.name + "은(는) 기력이 부족합니다! (필요: " + requiredStamina + ", 현재: " + this.currentStamina + ")");
             return;
         }
 
@@ -72,23 +111,30 @@ public class Character {
         this.currentStamina -= requiredStamina;
         String weaponName = (this.equippedWeapon != null)
                 ? this.equippedWeapon.getName() : "맨손";
-        System.out.println(this.name + "이(가) [" + weaponName + "]으로 공격합니다! (남은 스태미너: " + this.currentStamina + ")");
+        System.out.println(this.name + "이(가) [" + weaponName + "]으로 공격합니다! (공격력: " + totalDamage + ", 기력: " + this.currentStamina + "/" + this.maxStamina + ")");
 
-        // 기력 소모 후 현재 기력 수치가 음수가 되지 않도록 보정
-        // -> 기력 소모량 검증으로 불필요한 코드가 되어 삭제
-
-        // 4. 성공적인 기력 소모 후 자신의 힘 수치만큼 -> 계산된 피해량만큼 대상에게 데미지를 입힘
+        // 4. 성공적인 기력 소모 후 피해량만큼 대상에게 데미지를 입힘
         target.takeDamage(totalDamage);
     }
 
     public void takeDamage(int damage) {
+
         if (!this.isAlive) {
             System.out.println(this.name + "은(는) 이미 쓰러져 있어 피해를 입지 않습니다.");
             return;
         }
 
-        this.currentHp -= damage;
-        System.out.println(this.name + "이(가) " + damage + "의 피해를 입었습니다! (남은 HP: " + this.currentHp + "/" + this.maxHp + ")");
+        // 대상이 방어구를 입고 있다면 피해량을 감소시킴
+        int realDamage = damage;
+        if (this.equippedArmor != null) {
+            realDamage -= this.equippedArmor.getDefenseValue();
+            // 최종 피해량이 0 이하라면 최소 피해량을 1로 처리
+            if (realDamage <= 0) realDamage = 1;
+        }
+
+        this.currentHp -= realDamage;
+
+        System.out.println(this.name + "이(가) " + realDamage + "의 피해를 입었습니다! (남은 HP: " + this.currentHp + "/" + this.maxHp + ")");
 
         if (this.currentHp <= 0) {
             this.currentHp = 0;
@@ -110,6 +156,7 @@ public class Character {
         }
 
         System.out.println(this.name + "의 체력이 회복되었습니다. (현재 HP: " + this.currentHp + "/" + this.maxHp + ")");
+
     }
 
     public String getName() { return name; }
