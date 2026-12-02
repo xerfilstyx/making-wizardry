@@ -1,15 +1,5 @@
 public class Character {
 
-    // 주요 학습 목표: 상속의 함정과 컴포지션 기법
-
-    /*
-    상속의 한계: 1) 전직 불가(자바의 특성상 객체의 클래스 타입을 중간에 변경하는 것은 불가하기에, 캐릭터 기존 객체를 파괴하고 새로 만들어야 한다는 의미가 된다) 2) 조합의 폭발(종족, 직업, 장비 등을 전부 상속으로 풀면 수십 개의 자식 클래스들을 생성하여 조합해야 한다)
-
-    따라서 객체지향에선 상속(is-a)을 피하고 조합(has-a)을 우선하는 것이 합리적이다.
-
-    컴포지션 기법: 캐릭터가 "직업", "장비", "능력치"를 마치 부품처럼 소유하도록 구성
-     */
-
     private String name;
     private int maxHp;
     private int currentHp;
@@ -33,6 +23,27 @@ public class Character {
         this.staminaCost = 5;               // 맨손 공격은 기력 5 소모
         this.equippedWeapon = null;         // 캐릭터 생성시에는 맨손
         this.equippedArmor = null;          // 캐릭터 생성시에는 맨몸
+    }
+
+    // 캐릭터의 상태를 제어하는 메서드들
+
+    // 아이템 사용 메서드 구현
+    public void useItem(Usable item) {
+
+        if (!this.isAlive) {
+        System.out.println(this.name + "은(는) 사망한 상태여서 아이템을 쓸 수 없습니다.");
+        return;
+        }
+        
+        if (item == null) {
+            System.out.println("사용할 아이템이 없습니다.");
+            return;
+        }
+
+        // 런타임에 item의 진짜 정체(체력 물약, 마나 물약 등)를 JVM이 알아서 찾아 
+        // 그 객체에 맞는 use()를 실행합니다!
+        item.use(this);
+
     }
 
     // 무기 장착 메서드 구현
