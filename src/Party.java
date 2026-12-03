@@ -40,6 +40,8 @@ public class Party {
 
     }
 
+    public List<Character> getMembers() { return members; }
+
     public void printPartyStatus() {
 
         System.out.println("=== [파티 상태] ===");

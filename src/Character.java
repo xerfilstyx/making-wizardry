@@ -4,6 +4,7 @@ public class Character {
     private int maxHp;
     private int currentHp;
     private int strength;
+    private int speed;
     private boolean isAlive;
     private int maxStamina;
     private int currentStamina;
@@ -12,11 +13,12 @@ public class Character {
     private Weapon equippedWeapon;      // 무기 객체를 부품처럼 소유, null은 맨손에 대응
     private Armor equippedArmor;        // 방어구 객체 컴포지션
 
-    public Character(String name, int maxHp, int strength, int maxStamina) {
+    public Character(String name, int maxHp, int strength, int maxStamina, int speed) {
         this.name = name;
         this.maxHp = maxHp;
         this.currentHp = maxHp;
         this.strength = strength;
+        this.speed = speed;
         this.isAlive = true;
         this.maxStamina = maxStamina;
         this.currentStamina = maxStamina;
@@ -216,5 +218,6 @@ public class Character {
     public int getMaxStamina() { return maxStamina; }
     public boolean isAlive() { return isAlive; }
     public int getStrength() { return strength; }
+    public int getSpeed() { return speed; }
 
 }
