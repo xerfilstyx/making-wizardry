@@ -1,42 +1,38 @@
 public class GameApp {
 
-    // enum 클래스(열거형)의 개념과 활용
+    // DTO 개념과 자바의 레코드 + 복습 과제
 
     /*
-    1. 왜 필요한가: '고정된 선택지(상수 데이터)' -> 6대 원소, 직업군, 방위(동서남북) 등을 표현하는 데 가장 합리적인 방식
 
-    2. 자바 enum의 특징
+    1. DTO(Data Transfer Object): **"게임 로직(수치 계산)과 표현(화면 출력/UI)은 철저히 분리되어야 한다."** -> 공격의 결과 데이터를 담은 불변의 영수증(DTO)이 필요
 
-    **자바의 Enum:** 내부적으로 **완전한 하나의 '클래스(Class)'**입니다.
-    *   JVM이 프로그램 시작 시 정해진 개수만큼만 인스턴스를 딱 하나씩 생성하여 보장하는 **싱글톤(Singleton) 객체**입니다.
-    *   따라서 **필드(상태), 생성자, 심지어 고유한 메서드(행동)**까지 가질 수 있습니다!
+    2. 자바 record
 
-    자바 Enum을 사용하면:
-    1.  **컴파일 타임 안전성:** 오타가 나면 빌드 자체가 되지 않습니다. IDE가 자동 완성을 지원합니다.
-    2.  **`==` 연산자로 초고속 비교 가능:** 모든 Enum 상수는 메모리에 단 하나만 존재하는 객체이므로, 무거운 문자열 비교(`.equals()`) 대신 메모리 주소를 바로 비교하는 `==`를 쓸 수 있어 성능이 극도로 빠릅니다.
+    최신 자바(Java 16부터 정식 도입)에서는 **`record`**라는 혁명적인 문법이 등장했습니다.
+
+    // [현대 자바의 Record: 단 한 줄!]
+    public record AttackResult(String attackerName, String targetName, int damage, double multiplier, boolean isTargetKilled) {}
+
+    이 단 한 줄만 선언하면 자바 컴파일러가 알아서:
+    1.  모든 필드를 **`private final`**(수정 불가능한 불변 상태)로 만듭니다.
+    2.  모든 값을 초기화하는 **생성자**를 자동으로 만듭니다.
+    3.  데이터를 꺼내는 **게터 메서드**를 자동으로 만듭니다. (이름은 `damage()`처럼 필드명 그대로 쓰입니다.)
+    4.  내용물이 같으면 같은 객체로 판정하는 **`equals()`와 `hashCode()`**, 그리고 콘솔에 예쁘게 찍히는 **`toString()`**을 자동으로 완성해 줍니다.
 
     > #### [과제 요구사항]
 >
-> 1. **`ElementType.java` 작성:**
->    *   위에서 설명한 `FIRE`, `ICE`, `EARTH`, `NORMAL` 상수를 포함하고, 한글 이름(`displayName`)과 `getDamageMultiplier(ElementType targetElement)` 메서드를 갖는 Enum을 작성하세요.
+> 1. **`AttackResult.java` 작성:**
+>    *   자바의 `record` 키워드를 사용하여 작성하세요.
+>    *   포함할 데이터: `String attackerName`, `String targetName`, `int damageDealt`, `double multiplier`, `boolean isTargetKilled`.
 >
-> 2. **무기와 방어구에 속성 부여 (컴포지션 확장):**
->    *   **`Weapon.java`:** `private ElementType element;` 필드를 추가하세요. (생성자에서 지정, 미지정 시 `NORMAL`)
->        *   `getElement()` 게터 추가.
->    *   **`Armor.java`:** `private ElementType element;` 필드를 추가하세요. (갑옷의 원소 방어 속성)
->        *   `getElement()` 게터 추가.
+> 2. **`Character.java` 수정:**
+>    *   `takeDamage(...)`가 위에서 정의한 `AttackResult` 객체를 반환하도록 수정하세요. (내부의 `System.out.println` 출력문은 제거하거나 주석 처리)
+>    *   `attack(Character target)` 메서드도 타겟의 `takeDamage`를 호출하고, 그 결과인 `AttackResult`를 **그대로 반환(`return`)**하도록 변경하세요. (만약 스태미너 부족 등으로 공격이 불발되면 `null`을 반환하거나 별도 처리)
 >
-> 3. **데미지 계산식에 속성 상성 반영 (`takeDamage` 또는 공격 로직 확장):**
->    *   공격 시 상대에게 데미지를 줄 때, **공격 무기의 속성**과 **방어구의 속성**을 비교하여 상성 배율(`multiplier`)을 구합니다.
->    *   *팁:* `takeDamage(int damage, ElementType attackElement)` 형태로 메서드를 오버로딩하거나 수정하여, 들어오는 공격의 속성을 받아 방어구의 속성과 비교하도록 구현하면 아주 깔끔합니다.
->    *   최종 데미지 공식 예시:
->        `최종 데미지 = (기본 공격력 * 속성 배율) - 방어력` (최소 1뎀 보정 유지)
->
-> 4. **`GameApp.java` 검증 시나리오:**
->    *   파이터에게 **화염의 대검**(`FlameSword`: 공격력 20, 소모 스태미너 15, 속성 `ElementType.FIRE`)을 장착합니다.
->    *   고블린 A에게 **대지의 갑옷**(`EarthArmor`: 방어력 5, 속성 `ElementType.EARTH`)을 입힙니다.
->    *   고블린 B에게 **냉기의 갑옷**(`WaterArmor`: 방어력 5, 속성 `ElementType.WATER`)을 입힙니다.
->    *   파이터가 고블린 A(상성 우위: 1.5배)를 공격했을 때와 고블린 B(상성 열위: 0.5배)를 공격했을 때 들어가는 피해량의 차이를 콘솔 출력으로 확인하세요.
+> 3. **`GameApp.java` 검증 시나리오:**
+>    *   파이터가 고블린을 공격하고, 돌려받은 `AttackResult` 영수증을 확인합니다.
+>    *   `System.out.println(result);`를 찍어서 자바 레코드가 자동으로 만들어준 예쁜 문자열을 확인해 보세요.
+>    *   영수증의 게터(`result.damageDealt()`, `result.isTargetKilled()`)를 이용해 전투 로그를 `GameApp`에서 직접 출력해 보세요.
 
     */
 
@@ -45,34 +41,49 @@ public class GameApp {
         Character fighter = new Character("파이터", 100, 15, 100);
         Character goblinA = new Character("고블린 A", 30, 2, 50);
         Character goblinB = new Character("고블린 B", 30, 2, 50);
-        Character monk = new Character("몽크", 100, 10, 100);
+
+        Weapon burningSpear = new Weapon("불타오르는 창", 10, 7, ElementType.FIRE);
+        Armor raggedEarthArmor = new Armor("대지의 누더기옷", 2, ElementType.EARTH);
+        Armor iceDragonArmor = new Armor("빙룡의 갑옷", 999, ElementType.ICE);
 
         // 복습 과제
-        //        파이터에게 화염의 대검(FlameSword: 공격력 20, 소모 스태미너 15, 속성 ElementType.FIRE)을 장착합니다.
-        //        고블린 A에게 대지의 갑옷(EarthArmor: 방어력 5, 속성 ElementType.EARTH)을 입힙니다.
-        //        고블린 B에게 냉기의 갑옷(IceArmor: 방어력 5, 속성 ElementType.WATER)을 입힙니다.
-        //        파이터가 고블린 A(상성 우위: 1.5배)를 공격했을 때와 고블린 B(상성 열위: 0.5배)를 공격했을 때 들어가는 피해량의 차이를 콘솔 출력으로 확인하세요.
-        //        맨손 무기 캐릭터로 고블린 A. B를 공격하여 속성 피해량의 차이가 어떠한지 확인하세요.
 
-        Weapon flameSword = new Weapon("화염의 대검", 20, 15, ElementType.FIRE);
-        Armor earthArmor = new Armor("대지의 갑옷", 5, ElementType.EARTH);
-        Armor iceArmor = new Armor("냉기의 갑옷", 5, ElementType.ICE);
+        // 파이터와 고블린 A, B의 장비 착용
+        fighter.equipWeapon(burningSpear);
+        goblinA.equipArmor(raggedEarthArmor);
+        goblinB.equipArmor(iceDragonArmor);
 
-        fighter.equipWeapon(flameSword);
-        goblinA.equipArmor(earthArmor);
-        goblinB.equipArmor(iceArmor);
+        System.out.println("\n=== === === ===\n");
 
-        // 몽크(맨손 무기)가 고블린 A를 공격
-        monk.attack(goblinA);
+        // 파이터의 고블린 A 공격 후 DTO(AttackResult record)를 받아 처리
+        AttackResult resultA = fighter.attack(goblinA);
+        AttackResult resultB = fighter.attack(goblinB);
 
-        // 몽크(맨손 무기)가 고블린 B를 공격
-        monk.attack(goblinB);
+        // 자바 레코드의 문자열 기능 확인
+        System.out.println(resultA);
+        System.out.println(resultB);
 
-        // 파이터가 고블린 A를 공격
-        fighter.attack(goblinA);
+        // 기타 UI에서 상황에 맞게 콘솔 출력 가능 확인 (result A)
+        if (resultA.hasElementalAdvantage()) {
+            System.out.println("★ 효과가 굉장했다! (속성 상성 +)");
+        }
 
-        // 파이터가 고블린 B를 공격
-        fighter.attack(goblinB);
+        System.out.println(resultA.attackerName() + "이(가) " + resultA.targetName() + "에게 " + resultA.damage() + "의 피해를 입혔습니다!");
+
+        if (resultA.isTargetKilled()) {
+            System.out.println("☠ " + resultA.targetName() + "이(가) 쓰러졌습니다!");
+        }
+
+        // 기타 UI에서 상황에 맞게 콘솔 출력 가능 확인 (result B)
+        if (resultB.hasElementalAdvantage()) {
+            System.out.println("★ 효과가 굉장했다! (속성 상성 +)");
+        } // 실행되지 않음 (속성 상성 0.5)
+
+        System.out.println(resultB.attackerName() + "이(가) " + resultB.targetName() + "에게 " + resultB.damage() + "의 피해를 입혔습니다!");
+
+        if (resultB.isTargetKilled()) {
+            System.out.println("☠ " + resultB.targetName() + "이(가) 쓰러졌습니다!");
+        } // 실행되지 않음 (고블린 B는 사망하지 않음)
 
     }
 
