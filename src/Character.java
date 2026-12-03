@@ -211,8 +211,10 @@ public class Character {
 
     public String getName() { return name; }
     public int getCurrentHp() { return currentHp; }
+    public int getMaxHp() { return maxHp; }
+    public int getCurrentStamina() { return currentStamina; }
+    public int getMaxStamina() { return maxStamina; }
     public boolean isAlive() { return isAlive; }
     public int getStrength() { return strength; }
-    public int getCurrentStamina() { return currentStamina; }
 
 }
