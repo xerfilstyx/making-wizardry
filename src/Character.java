@@ -136,18 +136,45 @@ public class Character {
         System.out.println(this.name + "이(가) [" + weaponName + "]으로 공격합니다! (공격력: " + totalDamage + ", 기력: " + this.currentStamina + "/" + this.maxStamina + ")");
 
         // 4. 성공적인 기력 소모 후 피해량만큼 대상에게 데미지를 입힘
-        target.takeDamage(totalDamage);
+        /*
+        target.takeDamage(totalDamage, this.equippedWeapon.getElementType());
+
+        **JVM이 코드를 실행하는 순서:**
+    1.  자바는 어떤 메서드를 실행하기 전에, **괄호 안에 들어갈 인자(Parameter)들의 값을 먼저 계산**합니다.
+    2.  `this.equippedWeapon.getElement()`를 계산하려고 리모컨 버튼을 누릅니다.
+    3.  그런데 맨손일 때는 `this.equippedWeapon` 자체가 **`null`**입니다!
+    4.  즉, **`null.getElement()`**를 시도하는 순간 그 자리에서 자바는 비명을 지르며 **`NullPointerException`(NPE)**을 던지고 프로그램을 강제 종료해 버립니다.
+    5.  결과적으로 `takeDamage` 메서드는 **문턱도 밟아보지 못하고(호출조차 되지 못하고)** 프로그램이 뻗어버린 것입니다.
+        -> 이에 대응하여 NPE를 원천 차단하도록 코드 수정
+         */
+        ElementType attackElement = (this.equippedWeapon != null)
+                ? this.equippedWeapon.getElementType() : ElementType.NORMAL;
+
+        target.takeDamage(totalDamage, attackElement);
+
     }
 
-    public void takeDamage(int damage) {
+    public void takeDamage(int damage, ElementType attackElement) {
 
         if (!this.isAlive) {
             System.out.println(this.name + "은(는) 이미 쓰러져 있어 피해를 입지 않습니다.");
             return;
         }
 
+        // 피해량 계산식에 속성 상성을 반영
+        double elementMultiplier;
+
+        /* 위의 attack() 메서드 수정에 따라 불필요한 부분 제거
+        // 맨손 공격의 경우 attackElement 값이 null이므로, 이를 NORMAL로 보정
+        if (attackElement == null) attackElement = ElementType.NORMAL;
+         */
+
+        // 대상이 방어구를 입고 있는 경우와 아닌 경우를 나누어 판단
+        if (this.equippedArmor != null) elementMultiplier = attackElement.getDamageMultiplier(this.equippedArmor.getElementType());
+        else elementMultiplier = attackElement.getDamageMultiplier(ElementType.NORMAL);
+
         // 대상이 방어구를 입고 있다면 피해량을 감소시킴
-        int realDamage = damage;
+        int realDamage = (int) (damage * elementMultiplier);
         if (this.equippedArmor != null) {
             realDamage -= this.equippedArmor.getDefenseValue();
             // 최종 피해량이 0 이하라면 최소 피해량을 1로 처리
@@ -156,13 +183,14 @@ public class Character {
 
         this.currentHp -= realDamage;
 
-        System.out.println(this.name + "이(가) " + realDamage + "의 피해를 입었습니다! (남은 HP: " + this.currentHp + "/" + this.maxHp + ")");
+        System.out.println(this.name + "이(가) " + realDamage + "의 피해를 입었습니다! (남은 HP: " + Math.max(0, this.currentHp) + "/" + this.maxHp + ")");
 
         if (this.currentHp <= 0) {
             this.currentHp = 0;
             this.isAlive = false;
             System.out.println("☠ " + this.name + "이(가) 전사했습니다!");
         }
+
     }
 
     public void heal(int amount) {
