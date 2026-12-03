@@ -1,5 +1,6 @@
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class Party {
@@ -40,7 +41,7 @@ public class Party {
 
     }
 
-    public List<Character> getMembers() { return members; }
+    public List<Character> getMembers() { return Collections.unmodifiableList(members); }  // 외부에서 직접 수정하지 못하도록 unmodifiableList로 감싸서 반환
 
     public void printPartyStatus() {
 
