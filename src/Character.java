@@ -27,6 +27,17 @@ public class Character {
 
     // 캐릭터의 상태를 제어하는 메서드들
 
+    /*
+    #### ② 더블 디스패치 (Double Dispatch)와 콜백(Callback)의 씨앗
+    질문자님께서 정확히 분석하신 구조:
+            > `character.useItem(item)` ➔ `item.use(this)` ➔ `user.heal()`
+
+            *   캐릭터가 아이템에게 일을 시키면서 **자기 자신(`this`, 즉 캐릭터의 리모컨 주소값)**을 쥐어 보냅니다.
+            *   아이템은 건네받은 그 주소값을 열고 다시 캐릭터의 메서드를 호출(콜백)합니다.
+            *   이것은 디자인 패턴의 최고봉 중 하나인 **방문자 패턴(Visitor Pattern)**의 근간이 되는 '더블 디스패치' 메커니즘입니다. *"행동을 취하는 놈(Item)과 행동을 당하는 놈(Character)이 서로의 주소를 교환하며 가장 적절한 메서드를 찾아가는 과정"*을 이미 코드로 완벽히 구현해 내신 것입니다.
+
+     */
+
     // 아이템 사용 메서드 구현
     public void useItem(Usable item) {
 
