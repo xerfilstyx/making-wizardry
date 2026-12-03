@@ -170,6 +170,22 @@ public class Character {
 
     }
 
+    public void recoverStamina(int amount) {
+        if (!this.isAlive) {
+            System.out.println(this.name + "은(는) 사망한 상태여서 기력을 회복할 수 없습니다.");
+            return;
+        }
+
+        this.currentStamina += amount;
+
+        if (this.currentStamina > this.maxStamina) {
+            this.currentStamina = this.maxStamina;
+        }
+
+        System.out.println(this.name + "의 기력이 회복되었습니다. (현재 기력: " + this.currentStamina + "/" + this.maxStamina + ")");
+
+    }
+
     public String getName() { return name; }
     public int getCurrentHp() { return currentHp; }
     public boolean isAlive() { return isAlive; }
