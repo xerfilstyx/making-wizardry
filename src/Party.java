@@ -12,7 +12,9 @@ public class Party {
 
         // 파티 정원이 꽉 찼다면 가입 실패 -> 예외 처리를 통해 bool 반환 부분 삭제
         if (members.size() >= MAX_SIZE) {
-            throw new PartyFullException("파티 정원(" + getMaxSize() + "명)이 초과되었습니다.");
+            throw new GameRuleException(
+                    ErrorCode.PARTY_FULL, "파티 정원(" + getPartySize() + "명)이 초과되었습니다."
+            );
         }
         
         // 파티 자리가 있다면 리스트에 캐릭터 추가 후 성공 반환 -> 예외 처리를 통해 bool 반환 부분 삭제
@@ -43,7 +45,7 @@ public class Party {
     }
 
     public List<Character> getMembers() { return Collections.unmodifiableList(members); }  // 외부에서 직접 수정하지 못하도록 unmodifiableList로 감싸서 반환
-    public int getMaxSize() { return MAX_SIZE; }
+    public int getPartySize() { return MAX_SIZE; }
 
     public void printPartyStatus() {
 

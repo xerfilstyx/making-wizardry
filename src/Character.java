@@ -8,7 +8,7 @@ public class Character {
     private boolean isAlive;
     private int maxStamina;
     private int currentStamina;
-    private int staminaCost;
+    // private int staminaCost;         // getRequiredStamina()로 처리함에 따라 삭제
 
     private Weapon equippedWeapon;      // 무기 객체를 부품처럼 소유, null은 맨손에 대응
     private Armor equippedArmor;        // 방어구 객체 컴포지션
@@ -22,30 +22,20 @@ public class Character {
         this.isAlive = true;
         this.maxStamina = maxStamina;
         this.currentStamina = maxStamina;
-        this.staminaCost = 5;               // 맨손 공격은 기력 5 소모
+        // this.staminaCost = 5;            // getRequiredStamina()로 처리함에 따라 삭제
         this.equippedWeapon = null;         // 캐릭터 생성시에는 맨손
         this.equippedArmor = null;          // 캐릭터 생성시에는 맨몸
     }
 
     // 캐릭터의 상태를 제어하는 메서드들
 
-    /*
-    #### ② 더블 디스패치 (Double Dispatch)와 콜백(Callback)의 씨앗
-    질문자님께서 정확히 분석하신 구조:
-            > `character.useItem(item)` ➔ `item.use(this)` ➔ `user.heal()`
-
-            *   캐릭터가 아이템에게 일을 시키면서 **자기 자신(`this`, 즉 캐릭터의 리모컨 주소값)**을 쥐어 보냅니다.
-            *   아이템은 건네받은 그 주소값을 열고 다시 캐릭터의 메서드를 호출(콜백)합니다.
-            *   이것은 디자인 패턴의 최고봉 중 하나인 **방문자 패턴(Visitor Pattern)**의 근간이 되는 '더블 디스패치' 메커니즘입니다. *"행동을 취하는 놈(Item)과 행동을 당하는 놈(Character)이 서로의 주소를 교환하며 가장 적절한 메서드를 찾아가는 과정"*을 이미 코드로 완벽히 구현해 내신 것입니다.
-
-     */
-
     // 아이템 사용 메서드 구현
     public void useItem(Usable item) {
 
         if (!this.isAlive) {
-        System.out.println(this.name + "은(는) 사망한 상태여서 아이템을 쓸 수 없습니다.");
-        return;
+            throw new GameRuleException(
+                    ErrorCode.DEAD_ACTION, this.name + "은(는) 사망한 상태여서 아이템 사용을 할 수 없습니다."
+            );
         }
         
         if (item == null) {
@@ -64,22 +54,23 @@ public class Character {
 
         // 대상의 생존 여부 검사
         if (!this.isAlive) {
-            System.out.println(this.name + "은(는) 이미 쓰러져 있어 무기를 장착할 수 없습니다!");
-            return;
+            throw new GameRuleException(
+                    ErrorCode.DEAD_ACTION, this.name + "은(는) 이미 쓰러져 있어 무기 [" + weapon.getName() + "] 장착을 할 수 없습니다!"
+            );
         }
 
         // 기존 무기 착용 여부에 따른 메시지 출력 처리
         if (this.equippedWeapon != null) {
             System.out.println(this.name + "은(는) 기존 무기 [" + this.equippedWeapon.getName() + "]을(를) 벗고 새로운 무기 [" + weapon.getName() + "]을(를) 장착했습니다.");
 
-            // 기존 장착 무기를 해제하면 이로 인한 기력 소모량, 데미지를 원래 값으로 원복하는 로직이 필요
-            this.staminaCost -= this.equippedWeapon.getStaminaCost();
-            this.strength -= this.equippedWeapon.getBonusDamage();
+            // 기존 장착 무기를 해제하면 이로 인한 기력 소모량, 데미지를 원래 값으로 원복하는 로직이 필요 -> 필드 값을 수정하지 않는 독립 변수로 처리
+            // this.staminaCost -= this.equippedWeapon.getStaminaCost();
+            // this.strength -= this.equippedWeapon.getBonusDamage();
         } else {
             System.out.println(this.name + "은(는) 새로운 무기 [" + weapon.getName() + "]을(를) 장착했습니다.");
         }
 
-        // 대상의 새로운 무기 착용 및 기력 소모량, 피해량 계산
+        // 대상의 새로운 무기 착용 및 기력 소모량, 피해량 계산 -> 피해량, 기력 소모량은 헬퍼 메서드로 처리
         this.equippedWeapon = weapon;
 
     }
@@ -89,8 +80,9 @@ public class Character {
 
         // 대상의 생존 여부 검사
         if (!this.isAlive) {
-            System.out.println(this.name + "은(는) 이미 쓰러져 있어 방어구를 장착할 수 없습니다!");
-            return;
+            throw new GameRuleException(
+                    ErrorCode.DEAD_ACTION, this.name + "은(는) 이미 쓰러져 있어 방어구 [" + armor.getName() + "] 장착을 할 수 없습니다!"
+            );
         }
 
         // 기존 방어구 착용 여부에 따른 메시지 출력 처리
@@ -110,8 +102,9 @@ public class Character {
 
         // 공격 전 검증 로직
         if (!this.isAlive) {
-           System.out.println(this.name + "은(는) 사망하여 행동이 불가능합니다.");
-           return null;
+            throw new GameRuleException(
+                    ErrorCode.DEAD_ACTION, this.name + "은(는) 사망한 상태에서 행동할 수 없습니다."
+            );
         }
 
         if (target == null) {
@@ -119,29 +112,29 @@ public class Character {
             return null;
         }
 
-        // 1. 무기 착용 여부에 따라 기력 소모량과 데미지 계산
-        int requiredStamina = (this.equippedWeapon != null)
-                ? this.equippedWeapon.getStaminaCost() : 5;     // 맨손의 경우 기력 소모량 5
-        int totalDamage = this.strength + ((this.equippedWeapon != null)
-                ? this.equippedWeapon.getBonusDamage() : 0);
+        // 1. 무기 착용 여부에 따라 기력 소모량과 데미지 계산 -> 전용 헬퍼 메서드로 처리
+        int requiredStamina = getRequiredStamina();
+        int totalAttackDamage = getTotalAttackPower();
 
         // 2. 기력 소모량 검증 로직 -> 예외 처리로 null 반환 삭제
         if (this.currentStamina < requiredStamina) {
-            throw new InsufficientStaminaException(this.name + "은(는) 기력이 부족합니다! (필요: " + requiredStamina + ", 현재: " + this.currentStamina + ")");
+            throw new GameRuleException(ErrorCode.INSUFFICIENT_STAMINA,
+                    this.name + "은(는) 기력이 부족합니다! (필요: " + requiredStamina + ", 현재: " + this.currentStamina + ")"
+            );
         }
 
         // 3. 행동(공격)시 효과: 계산된 기력 소모량 차감, 텍스트 업데이트
         this.currentStamina -= requiredStamina;
         String weaponName = (this.equippedWeapon != null)
                 ? this.equippedWeapon.getName() : "맨손";
-        System.out.println(this.name + "이(가) [" + weaponName + "]으로 공격합니다! (공격력: " + totalDamage + ", 기력: " + this.currentStamina + "/" + this.maxStamina + ")");
+        System.out.println(this.name + "이(가) [" + weaponName + "]으로 공격합니다! (공격력: " + totalAttackDamage + ", 기력: " + this.currentStamina + "/" + this.maxStamina + ")");
 
         ElementType attackElement = (this.equippedWeapon != null)
                 ? this.equippedWeapon.getElementType() : ElementType.NORMAL;
 
         // 4. 성공적인 기력 소모 후 피해량만큼 대상에게 데미지를 입힘
         // takeDamage() 메서드 변경에 맞추어 attack() 또한 AttackResult DTO 반환
-        return target.takeDamage(this.getName(), totalDamage, attackElement);
+        return target.takeDamage(this.getName(), totalAttackDamage, attackElement);
 
     }
 
@@ -180,8 +173,9 @@ public class Character {
 
     public void heal(int amount) {
         if (!this.isAlive) {
-            System.out.println(this.name + "은(는) 사망한 상태여서 일반 치료로는 회복할 수 없습니다.");
-            return;
+            throw new GameRuleException(
+                    ErrorCode.DEAD_ACTION, this.name + "은(는) 이미 쓰러져 있어 일반 치료로는 회복할 수 없습니다."
+            );
         }
 
         this.currentHp += amount;
@@ -196,8 +190,9 @@ public class Character {
 
     public void recoverStamina(int amount) {
         if (!this.isAlive) {
-            System.out.println(this.name + "은(는) 사망한 상태여서 기력을 회복할 수 없습니다.");
-            return;
+            throw new GameRuleException(
+                    ErrorCode.DEAD_ACTION, this.name + "은(는) 이미 쓰러져 있어 기력을 회복할 수 없습니다."
+            );
         }
 
         this.currentStamina += amount;
@@ -208,6 +203,17 @@ public class Character {
 
         System.out.println(this.name + "의 기력이 회복되었습니다. (현재 기력: " + this.currentStamina + "/" + this.maxStamina + ")");
 
+    }
+
+    public int getTotalAttackPower() {
+        int bonusWeaponDamage = (this.equippedWeapon != null)
+                ? this.equippedWeapon.getBonusDamage() : 0;
+        return this.strength + bonusWeaponDamage;
+    }
+
+    public int getRequiredStamina() {
+        return (this.equippedWeapon != null)
+                ? this.equippedWeapon.getStaminaCost() : 5;     // 맨손 무기의 경우 스태미너 5 소모
     }
 
     public String getName() { return name; }

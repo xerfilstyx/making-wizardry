@@ -1,133 +1,181 @@
-import java.util.PriorityQueue;
+import java.util.List;
 
 public class GameApp {
 
-    // 예외 처리와 커스텀 예외 설계 + 복습 과제
+    // 중간 점검: 아키텍처 종합 리뷰 및 리팩토링
 
     /*
 
-    1. `return false`나 `return null`의 문제점: **'침묵의 버그(Silent Failure)'**, NPE
+    1. 예외 처리의 실제 활용 방식
+        1)  **UI 피드백 및 효과음 재생:**
+        *   `catch (InsufficientStaminaException e)` 블록에 걸리면:
+        *   화면 중앙에 붉은색 플로팅 텍스트로 *"스태미너가 부족합니다!"*를 띄우고,
+        *   스피커로 둔탁한 삑삑 에러 사운드(부저음)를 재생합니다.
+        2)  **몬스터 AI의 차선책(Fallback) 선택:**
+        *   고블린 AI가 강력한 스킬 공격을 시도하다가 `InsufficientStaminaException`을 잡으면:
+        *   *"아, 스태미너가 없네? 그럼 이번 턴엔 그냥 일반 평타를 치거나 방어(Defend) 자세를 취해야겠다"* 하고 차선책 로직으로 우아하게 전환합니다.
+        3)  **상태 롤백 (Transaction Rollback):**
+        *   복잡한 마법 시전 도중 에러가 나면, 이미 소모된 마나를 돌려주고 캐릭터의 애니메이션을 원래대로 되돌리는 복구 작업을 `catch`문 안에서 처리합니다.
 
-    2. 에외 처리
+    2. 전용 커스텀 예외 리팩토링
 
-    *   스태미너가 부족하면 조용히 `null`을 돌려주는 대신, **"스태미너 부족 예외"**를 던집니다.
-    *   파티 정원이 꽉 찼는데 동료를 더 넣으려 하면 **"파티 정원 초과 예외"**를 던집니다.
-    *   그리고 게임의 최상위 루프(메인 엔진)에서 **`try-catch`** 그물망을 쳐두고, 호루라기 소리가 나면 게임을 튕기지 않고 플레이어 화면에 *"스태미너가 부족합니다!"*라는 경고창만 띄운 뒤 다음 입력을 기다립니다.
+    ##### 해법 A: "에러 코드(Enum) + 단 하나의 예외 클래스"
+    예외 클래스를 수십 개 만들지 않고, **`GameRuleException` 딱 하나만** 만듭니다. 대신 내부에 **에러의 종류를 나타내는 `Enum`**을 품게 만듭니다.
 
-    3. 체크 예외(Checked) vs 언체크 예외(Unchecked)
-
-    자바의 예외는 크게 두 가지 족보가 있습니다. 현업 게임 개발에서 무엇을 써야 하는지 아는 것이 핵심입니다.
-
-    | 구분 | 체크 예외 (`Exception` 상속) | 언체크 / 런타임 예외 (`RuntimeException` 상속) |
-    | :--- | :--- | :--- |
-    | **컴파일러의 감시** | 무조건 `try-catch`나 `throws`를 강제함 | `try-catch`를 강제하지 않음 (자유로움) |
-    | **용도** | 파일 읽기 실패, 네트워크 끊김 등 외부 환경 문제 | **프로그래머의 실수, 게임 내부 규칙 위반** |
-    | **게임 개발에서의 선택** | 게임 루프 코드가 지저분해져서 **기피함** | **99%의 게임 룰 예외는 런타임 예외로 제작!** |
-
-    위저드리 8과 같은 게임 엔진에서는 비즈니스 로직(게임 룰) 예외를 만들 때 무조건 **`RuntimeException`을 상속받아 커스텀 예외를 만드는 것이 정석**입니다.
-
-    4. 전용 커스텀 예외 설계
-
-    ① 기반 예외: `GameRuleException.java`
-    모든 게임 규칙 위반의 부모가 되는 예외입니다.
     ```java
-    // RuntimeException을 상속받아 지저분한 throws 선언을 생략합니다.
+    // 1. 에러의 종류를 Enum으로 깔끔하게 정리
+    public enum ErrorCode {
+        PARTY_FULL("파티 정원이 초과되었습니다."),
+        INSUFFICIENT_STAMINA("스태미너가 부족합니다."),
+        DEAD_ACTION("사망한 상태에서는 행동할 수 없습니다.");
+
+        private final String defaultMessage;
+        ErrorCode(String msg) { this.defaultMessage = msg; }
+    }
+
+    // 2. 예외 클래스는 이거 딱 하나만 유지!
     public class GameRuleException extends RuntimeException {
-        public GameRuleException(String message) {
-            super(message);
+        private final ErrorCode errorCode;
+
+        public GameRuleException(ErrorCode errorCode) {
+            super(errorCode.defaultMessage);
+            this.errorCode = errorCode;
         }
+        public ErrorCode getErrorCode() { return errorCode; }
+    }
+
+    // 3. 던질 때:
+    throw new GameRuleException(ErrorCode.PARTY_FULL);
+
+    // 4. 잡을 때:
+    catch (GameRuleException e) {
+        if (e.getErrorCode() == ErrorCode.PARTY_FULL) { ... }
     }
     ```
-    ② 구체적인 예외들: 파티 만석 & 스태미너 부족
-    ```java
-    // 파티가 꽉 찼을 때
-    public class PartyFullException extends GameRuleException {
-        public PartyFullException(String message) {
-            super(message);
-        }
-    }
+    이렇게 하면 클래스 수십 개를 만들 필요 없이 `Enum`에 상수 하나만 툭툭 추가하면 끝나므로 극도로 컴팩트해집니다!
 
-    // 스태미너가 모자랄 때
-    public class InsufficientStaminaException extends GameRuleException {
-        public InsufficientStaminaException(String message) {
-            super(message);
-        }
-    }
-    ```
+    ##### 해법 B: 함수형 프로그래밍 스타일 (`Result` 객체 반환)
+    최신 언어들(Rust, Kotlin)이나 현대 자바 고수들은 아예 예외(`throw`) 자체를 기피하고, **"성공 또는 실패의 결과"를 담은 불변 레코드**를 반환하는 방식을 선호합니다.
+    *   `public record ActionOutcome(boolean isSuccess, String errorMsg)`
+    *   시스템 에러(Null, 메모리 부족, 파일 깨짐)만 `Exception`으로 던지고,
+    *   게임 규칙(스태미너 부족, 빗나감)은 그냥 정상적인 게임의 한 결과이므로 **레코드에 담아서 반환**하는 것입니다.
 
-    ③ 캐릭터의 공격 메서드: `null` 대신 예외 던지기
+    ---
 
-    ④ 게임 루프에서의 안전한 처리: `try-catch`
+### [이번 세션의 3대 리팩토링 미션]
 
-> #### [과제 요구사항]
->
-> 1. **커스텀 예외 클래스 작성:**
->    *   `GameRuleException.java`: `RuntimeException` 상속.
->    *   `PartyFullException.java`: `GameRuleException` 상속.
->    *   `InsufficientStaminaException.java`: `GameRuleException` 상속.
->
-> 2. **기존 메서드 리팩토링:**
->    *   **`Party.java`의 `addMember`:**
->        *   반환 타입을 `void`로 변경합니다.
->        *   정원(`MAX_SIZE = 6`)이 찼는데 동료를 추가하려 하면 `throw new PartyFullException("파티 정원(6명)이 초과되었습니다.");`를 던지세요.
->    *   **`Character.java`의 `attack`:**
->        *   위의 예시 코드처럼 스태미너 부족 시 `null` 대신 `throw new InsufficientStaminaException(...)`을 던지도록 수정하세요.
->
-> 3. **`GameApp.java` 검증 시나리오:**
->    *   **시나리오 A (파티 정원 초과 테스트):**
->        *   `Party` 객체에 캐릭터를 반복문으로 7명 추가해 봅니다.
->        *   `try-catch`로 감싸서 7번째 멤버 추가 시 `PartyFullException`이 잡히고 `"⚠️ [파티 가입 실패] 파티 정원(6명)이 초과되었습니다."` 문구가 뜨는지 확인하세요.
->    *   **시나리오 B (스태미너 고갈 테스트):**
->        *   스태미너가 적은 캐릭터로 계속 공격을 시도하다가, 스태미너가 바닥났을 때 `InsufficientStaminaException`이 안전하게 잡혀 게임이 튕기지 않고 로그가 출력되는지 확인하세요.
+#### 미션 1: 잡다한 예외 클래스 다이어트 (`ErrorCode` 도입)
+*   **문제점:** `PartyFullException`, `InsufficientStaminaException` 등 클래스 파일만 늘어나는 고전적 구조.
+*   **해결:** 예외 클래스들을 싹 지우고, **`ErrorCode` Enum** 하나와 **단일 `GameRuleException`**으로 완전히 슬림화합니다.
+
+#### 미션 2: 스탯 오염 버그 원천 차단 (Derived Stat 정규화)
+*   **문제점:** `equipWeapon()`에서 `this.strength += bonus` 처럼 캐릭터의 기본 힘과 스태미너 소모량 변수 자체를 덮어쓰고 있었습니다. (나중에 버프 마법이 걸리거나 무기를 벗을 때 스탯이 꼬임)
+*   **해결:**
+    *   캐릭터의 `strength`는 항상 **'순수 기본 힘'**으로 보존합니다.
+    *   `getTotalAttackPower()`와 `getRequiredStamina()` 메서드를 만들어, **공격하는 순간에만 무기 수치를 합산하여 동적으로 계산(Computed Property)**하도록 바꿉니다.
+
+#### 미션 3: 파티 캡슐화 완벽 봉쇄
+*   **문제점:** `Party.getMembers()`가 내부 리스트를 그대로 노출하여 외부에서 마음대로 지우거나 추가할 위험이 있음.
+*   **해결:** `Collections.unmodifiableList(members)`로 감싸서 반환해, 외부에서는 오직 '읽기(조회)'만 가능하도록 안전핀을 꽂습니다.
+
+>> #### [과제 요구사항]
+> 1. `ErrorCode.java`와 `GameRuleException.java`를 작성하고, 불필요해진 구형 예외 클래스 파일들은 깔끔하게 정리합니다.
+> 2. `Character.java`에서 `equipWeapon()` 내부의 스탯 덧셈/뺄셈(`this.strength += ...`, `this.staminaCost += ...`)을 전부 제거하고, `getTotalAttackPower()` 및 `getRequiredStamina()`를 도입하세요.
+> 3. `Party.java`의 `getMembers()`에 `Collections.unmodifiableList`를 적용하세요.
+> 4. `GameApp.java`에서:
+>    *   `catch (GameRuleException e)` 하나로 잡은 뒤, `switch (e.getErrorCode())` 또는 `if (e.getErrorCode() == ...)`를 활용하여 에러 종류별로 메시지를 분기 처리해 보세요.
 
     */
 
     public static void main(String[] args) {
 
-        // 복습 과제: 예외 처리와 커스텀 예외 설계
+        // 복습 과제: 중간 점검: 아키텍처 종합 리뷰 및 리팩토링
 
-        // 새로운 캐릭터 생성
-        Character rogue = new Character("민첩한 도적", 100, 15, 100, 18);
-        Character knight = new Character("육중한 기사", 180, 20, 100, 5);
-        Character priest = new Character("느긋한 사제", 70, 5, 100, 12);
-        Character mage = new Character("총명한 마법사", 50, 30, 100, 10);
-        Character warlock = new Character("중이병 흑마법사", 65, 25, 100, 16);
+        System.out.println("==================================================");
+        System.out.println("   위저드리 8 엔진 1~3단계 리팩토링 종합 검증 테스트   ");
+        System.out.println("==================================================\n");
 
-        Character goblin = new Character("보통의 고블린", 120, 10, 100, 10);
-        Character golem = new Character("느려터진 골렘", 200, 30, 100, 3);
+        // [검증 1] 스탯 오염 방지 및 동적 계산(Derived Stat) 테스트
+        System.out.println("▶ [검증 1] 순수 힘 보존 및 무기 교체 스탯 계산 검증");
+        Character fighter = new Character("전사", 100, 15, 100, 10);
+        System.out.println("전사의 순수 기본 힘: " + fighter.getStrength()); // 15여야 함
+        System.out.println("전사의 맨손 공격력: " + fighter.getTotalAttackPower()); // 15여야 함
 
-        Weapon bigFuckingStaminaSword = new Weapon("BFS", 1, 999);
-        knight.equipWeapon(bigFuckingStaminaSword);
+        Weapon ironSword = new Weapon("철검", 10, 10, ElementType.NORMAL);
+        fighter.equipWeapon(ironSword);
+        System.out.println("철검(+10) 착용 후 총 공격력: " + fighter.getTotalAttackPower()); // 25여야 함
+        System.out.println("철검 착용 후에도 전사의 순수 힘: " + fighter.getStrength()); // 여전히 15로 무결해야 함!
+        System.out.println();
 
-        // 복습 과제. 게임 루프에서의 예외 처리
-
-        // 스테미너 요구량이 캐릭터 최대치를 넘은 경우 처리
-        try {
-            AttackResult result = knight.attack(goblin);
-            System.out.println(result.attackerName() + "의 공격 성공! " + result.damage() + " 데미지!");
-        } catch (InsufficientStaminaException e) {
-            System.out.println("[행동 실패] " + e.getMessage());
-        } catch (GameRuleException e) {
-            System.out.println("[규칙 위반] " + e.getMessage());
-        }
+        // [검증 2] 파티 컬렉션 캡슐화 불변 뷰(UnmodifiableList) 검증
+        System.out.println("▶ [검증 2] 파티 캡슐화 안전핀(외부 조작 차단) 검증");
+        Party party = new Party();
+        party.addMember(fighter);
 
         try {
-            Party party1 = new Party();
-            party1.addMember(rogue);
-            party1.addMember(knight);
-            party1.addMember(priest);
-            party1.addMember(mage);
-            party1.addMember(warlock);
-            party1.addMember(goblin);
-            party1.addMember(golem);
-        } catch (PartyFullException e) {
-            System.out.println("[파티 알람] " + e.getMessage());
-        } catch (GameRuleException e) {
-            System.out.println("[규칙 위반] " + e.getMessage());
+            // 외부에서 파티 정원 규칙을 무시하고 강제로 리스트를 조작하려 시도!
+            Character hacker = new Character("해커", 10, 10, 10, 10);
+            party.getMembers().add(hacker);
+            System.out.println("❌ 버그 발생: 외부에서 파티 리스트를 직접 변조했습니다!");
+        } catch (UnsupportedOperationException e) {
+            System.out.println("✔ 안전 확인: Collections.unmodifiableList가 외부의 리스트 변조 시도를 완벽 차단했습니다!");
         }
+        System.out.println();
 
+        // [검증 3] ErrorCode Enum 기반 단일 예외 처리 (switch 패턴 분기)
+        System.out.println("▶ [검증 3] 단일 GameRuleException과 ErrorCode 분기 검증");
+
+        // 시나리오 3-A: 스태미너 고갈 테스트
+        Weapon bfs = new Weapon("초거대 대검", 50, 999, ElementType.FIRE);
+        fighter.equipWeapon(bfs);
+        Character goblin = new Character("고블린", 50, 5, 50, 8);
+
+        handleGameAction(() -> fighter.attack(goblin));
+
+        // 시나리오 3-B: 파티 6인 초과 가입 테스트
+        handleGameAction(() -> {
+            System.out.println("\n[파티 모집] 7명의 동료 가입 시도 중...");
+            List<Character> recruits = List.of(
+                    new Character("도적", 80, 10, 80, 15),
+                    new Character("사제", 70, 5, 80, 10),
+                    new Character("마법사", 50, 20, 60, 12),
+                    new Character("발키리", 120, 15, 100, 11),
+                    new Character("로드", 140, 18, 90, 8),
+                    new Character("음유시인", 75, 8, 70, 14) // 7번째!
+            );
+            for (Character c : recruits) {
+                party.addMember(c);
+                System.out.println("-> " + c.getName() + " 파티 가입 성공!");
+            }
+        });
+
+        // 시나리오 3-C: 사망자 행동 시도 테스트
+        handleGameAction(() -> {
+            System.out.println("\n[사망자 행동] 빈사 상태 고블린의 공격 시도...");
+            goblin.takeDamage("치명타", 9999, ElementType.NORMAL); // 고블린 즉사
+            goblin.attack(fighter); // 사망 상태에서 공격 시도!
+        });
     }
 
-    // 헬퍼 메서드
+    // 예외를 받아 ErrorCode별로 예쁘게 UI 피드백을 주는 통합 에러 핸들러
+    private static void handleGameAction(Runnable action) {
+        try {
+            action.run();
+        } catch (GameRuleException e) {
+            System.out.print("⚠️ [시스템 감지] ");
+            // ErrorCode Enum 하나로 모든 예외 상황을 깔끔하게 스위칭!
+            switch (e.getErrorCode()) {
+                case INSUFFICIENT_STAMINA ->
+                        System.out.println("기력 부족 경고! 스태미너가 모자라 행동할 수 없습니다. (" + e.getMessage() + ")");
+                case PARTY_FULL ->
+                        System.out.println("파티 정원 초과! 더 이상 동료를 받을 수 없습니다. (최대 6명)");
+                case DEAD_ACTION ->
+                        System.out.println("사망 판정! 쓰러진 캐릭터는 행동할 수 없습니다. (" + e.getMessage() + ")");
+                default ->
+                        System.out.println("규칙 위반 발생: " + e.getMessage());
+            }
+        }
+    }
+
 
 }
