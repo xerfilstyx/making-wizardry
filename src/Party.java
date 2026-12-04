@@ -8,14 +8,15 @@ public class Party {
     private List<Character> members = new ArrayList<>();
     private static final int MAX_SIZE = 6;      // 최대 파티원 6명 제한
 
-    public boolean addMember(Character character) {
+    public void addMember(Character character) {
 
-        // 파티 정원이 꽉 찼다면 가입 실패
-        if (members.size() >= MAX_SIZE) { return false; }
+        // 파티 정원이 꽉 찼다면 가입 실패 -> 예외 처리를 통해 bool 반환 부분 삭제
+        if (members.size() >= MAX_SIZE) {
+            throw new PartyFullException("파티 정원(" + getMaxSize() + "명)이 초과되었습니다.");
+        }
         
-        // 파티 자리가 있다면 리스트에 캐릭터 추가 후 성공 반환
+        // 파티 자리가 있다면 리스트에 캐릭터 추가 후 성공 반환 -> 예외 처리를 통해 bool 반환 부분 삭제
         members.add(character);
-        return true;
 
     }
 
@@ -42,6 +43,7 @@ public class Party {
     }
 
     public List<Character> getMembers() { return Collections.unmodifiableList(members); }  // 외부에서 직접 수정하지 못하도록 unmodifiableList로 감싸서 반환
+    public int getMaxSize() { return MAX_SIZE; }
 
     public void printPartyStatus() {
 

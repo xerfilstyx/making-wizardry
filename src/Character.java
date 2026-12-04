@@ -125,10 +125,9 @@ public class Character {
         int totalDamage = this.strength + ((this.equippedWeapon != null)
                 ? this.equippedWeapon.getBonusDamage() : 0);
 
-        // 2. 기력 소모량 검증 로직
+        // 2. 기력 소모량 검증 로직 -> 예외 처리로 null 반환 삭제
         if (this.currentStamina < requiredStamina) {
-            System.out.println(this.name + "은(는) 기력이 부족합니다! (필요: " + requiredStamina + ", 현재: " + this.currentStamina + ")");
-            return null;
+            throw new InsufficientStaminaException(this.name + "은(는) 기력이 부족합니다! (필요: " + requiredStamina + ", 현재: " + this.currentStamina + ")");
         }
 
         // 3. 행동(공격)시 효과: 계산된 기력 소모량 차감, 텍스트 업데이트
