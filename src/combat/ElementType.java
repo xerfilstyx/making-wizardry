@@ -1,3 +1,5 @@
+package combat;
+
 public enum ElementType {
 
     // enum 상수 선언. 상수와 표시 이름(한글) 생성자에 전달
@@ -44,6 +46,5 @@ public enum ElementType {
         return 1.0;
 
     }
-
 
 }

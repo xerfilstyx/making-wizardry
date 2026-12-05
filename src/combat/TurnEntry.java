@@ -1,3 +1,7 @@
+package combat;
+
+import character.Character;
+
 public record TurnEntry(
 
     Character actor,

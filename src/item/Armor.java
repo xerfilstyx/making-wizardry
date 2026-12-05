@@ -1,3 +1,7 @@
+package item;
+
+import combat.ElementType;
+
 public class Armor {
 
     // 방어구 컴포지션

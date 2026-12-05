@@ -1,3 +1,5 @@
+package combat;
+
 public record AttackResult(
         String attackerName,
         String targetName,

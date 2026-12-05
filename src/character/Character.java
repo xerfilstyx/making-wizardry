@@ -1,6 +1,14 @@
+package character;
+
+import item.*;
+import exception.*;
+
 public class Character {
 
-    private String name;
+    private final String name;
+    private final Profession profession;
+    private final Inventory inventory = new Inventory(10);
+
     private int maxHp;
     private int currentHp;
     private int strength;
@@ -8,21 +16,21 @@ public class Character {
     private boolean isAlive;
     private int maxStamina;
     private int currentStamina;
-    // private int staminaCost;         // getRequiredStamina()로 처리함에 따라 삭제
 
-    private Weapon equippedWeapon;      // 무기 객체를 부품처럼 소유, null은 맨손에 대응
-    private Armor equippedArmor;        // 방어구 객체 컴포지션
+    private Weapon equippedWeapon;
+    private Armor equippedArmor;
 
-    public Character(String name, int maxHp, int strength, int maxStamina, int speed) {
+    public Character(String name, Profession profession,
+                     int maxHp, int strength, int maxStamina, int speed) {
         this.name = name;
-        this.maxHp = maxHp;
+        this.profession = profession;
+        this.maxHp = (int) (maxHp * profession.getHpMultiplier());
         this.currentHp = maxHp;
-        this.strength = strength;
-        this.speed = speed;
+        this.strength = (int) (strength * profession.getStrengthMultiplier());
+        this.speed = (int) (speed * profession.getSpeedMultiplier());
         this.isAlive = true;
         this.maxStamina = maxStamina;
         this.currentStamina = maxStamina;
-        // this.staminaCost = 5;            // getRequiredStamina()로 처리함에 따라 삭제
         this.equippedWeapon = null;         // 캐릭터 생성시에는 맨손
         this.equippedArmor = null;          // 캐릭터 생성시에는 맨몸
     }
@@ -97,77 +105,16 @@ public class Character {
 
     }
 
-    // 공격 로직 수정: 무기 유무에 따라 데미지와 기력 소모를 동적으로 처리
-    public AttackResult attack(Character target) {
+    // 공격 로직 수정: 무기 유무에 따라 데미지와 기력 소모를 동적으로 처리 -> GameEngine으로 위임, 단순한 applyDamage()로 전달받은 값만큼 체력 수치만 보정
+    public void applyDamage(int damage) {
 
-        // 공격 전 검증 로직
-        if (!this.isAlive) {
-            throw new GameRuleException(
-                    ErrorCode.DEAD_ACTION, this.name + "은(는) 사망한 상태에서 행동할 수 없습니다."
-            );
-        }
-
-        if (target == null) {
-            System.out.println("공격할 대상이 지정되지 않았습니다.");
-            return null;
-        }
-
-        // 1. 무기 착용 여부에 따라 기력 소모량과 데미지 계산 -> 전용 헬퍼 메서드로 처리
-        int requiredStamina = getRequiredStamina();
-        int totalAttackDamage = getTotalAttackPower();
-
-        // 2. 기력 소모량 검증 로직 -> 예외 처리로 null 반환 삭제
-        if (this.currentStamina < requiredStamina) {
-            throw new GameRuleException(ErrorCode.INSUFFICIENT_STAMINA,
-                    this.name + "은(는) 기력이 부족합니다! (필요: " + requiredStamina + ", 현재: " + this.currentStamina + ")"
-            );
-        }
-
-        // 3. 행동(공격)시 효과: 계산된 기력 소모량 차감, 텍스트 업데이트
-        this.currentStamina -= requiredStamina;
-        String weaponName = (this.equippedWeapon != null)
-                ? this.equippedWeapon.getName() : "맨손";
-        System.out.println(this.name + "이(가) [" + weaponName + "]으로 공격합니다! (공격력: " + totalAttackDamage + ", 기력: " + this.currentStamina + "/" + this.maxStamina + ")");
-
-        ElementType attackElement = (this.equippedWeapon != null)
-                ? this.equippedWeapon.getElementType() : ElementType.NORMAL;
-
-        // 4. 성공적인 기력 소모 후 피해량만큼 대상에게 데미지를 입힘
-        // takeDamage() 메서드 변경에 맞추어 attack() 또한 AttackResult DTO 반환
-        return target.takeDamage(this.getName(), totalAttackDamage, attackElement);
-
-    }
-
-    public AttackResult takeDamage(String attackerName, int rawDamage, ElementType attackElement) {
-
-        if (!this.isAlive) {
-            return new AttackResult(attackerName, this.getName(), 0, 1.0, true);
-        }
-
-        // 피해량 계산식에 속성 상성을 반영
-        double elementMultiplier;
-
-        // 대상이 방어구를 입고 있는 경우와 아닌 경우를 나누어 판단
-        if (this.equippedArmor != null) elementMultiplier = attackElement.getDamageMultiplier(this.equippedArmor.getElementType());
-        else elementMultiplier = attackElement.getDamageMultiplier(ElementType.NORMAL);
-
-        // 대상이 방어구를 입고 있다면 피해량을 감소시킴
-        int calculatedDamage = (int) (rawDamage * elementMultiplier);
-        if (this.equippedArmor != null) {
-            calculatedDamage -= this.equippedArmor.getDefenseValue();
-            // 최종 피해량이 0 이하라면 최소 피해량을 1로 처리
-            if (calculatedDamage <= 0) calculatedDamage = 1;
-        }
-
-        this.currentHp -= calculatedDamage;
+        this.currentHp -= damage;
 
         if (this.currentHp <= 0) {
             this.currentHp = 0;
             this.isAlive = false;
+            System.out.println(this.name + "이 쓰러졌습니다! (현재 HP: " + this.currentHp + "/" + this.maxHp + ")");
         }
-
-        // 기존 콘솔 출력을 제거하고 DTO를 반환
-        return new AttackResult(attackerName, this.getName(), calculatedDamage, elementMultiplier, !this.isAlive());
 
     }
 
@@ -205,15 +152,12 @@ public class Character {
 
     }
 
-    public int getTotalAttackPower() {
-        int bonusWeaponDamage = (this.equippedWeapon != null)
-                ? this.equippedWeapon.getBonusDamage() : 0;
-        return this.strength + bonusWeaponDamage;
-    }
+    public void consumeStamina(int amount) {
 
-    public int getRequiredStamina() {
-        return (this.equippedWeapon != null)
-                ? this.equippedWeapon.getStaminaCost() : 5;     // 맨손 무기의 경우 스태미너 5 소모
+        this.currentStamina -= amount;
+
+        System.out.println(this.name + "의 기력이 소모됩니다. (현재 기력: " + this.currentStamina + "/" + this.maxStamina + ")");
+
     }
 
     public String getName() { return name; }
@@ -224,5 +168,10 @@ public class Character {
     public boolean isAlive() { return isAlive; }
     public int getStrength() { return strength; }
     public int getSpeed() { return speed; }
+
+    public Profession getProfession() { return profession; }
+    public Inventory getInventory() { return inventory; }
+    public Weapon getEquippedWeapon() { return equippedWeapon; }
+    public Armor getEquippedArmor() { return equippedArmor; }
 
 }

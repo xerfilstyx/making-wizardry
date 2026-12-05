@@ -1,181 +1,160 @@
-import java.util.List;
+import character.Character;
+import character.Profession;
+import combat.AttackResult;
+import combat.CombatEngine;
+import combat.ElementType;
+import exception.GameRuleException;
+import item.Armor;
+import item.HealingPotion;
+import item.Usable;
+import item.Weapon;
 
 public class GameApp {
 
-    // 중간 점검: 아키텍처 종합 리뷰 및 리팩토링
+    // 엔티티와 서비스의 분리 + 복습 과제
 
     /*
 
-    1. 예외 처리의 실제 활용 방식
-        1)  **UI 피드백 및 효과음 재생:**
-        *   `catch (InsufficientStaminaException e)` 블록에 걸리면:
-        *   화면 중앙에 붉은색 플로팅 텍스트로 *"스태미너가 부족합니다!"*를 띄우고,
-        *   스피커로 둔탁한 삑삑 에러 사운드(부저음)를 재생합니다.
-        2)  **몬스터 AI의 차선책(Fallback) 선택:**
-        *   고블린 AI가 강력한 스킬 공격을 시도하다가 `InsufficientStaminaException`을 잡으면:
-        *   *"아, 스태미너가 없네? 그럼 이번 턴엔 그냥 일반 평타를 치거나 방어(Defend) 자세를 취해야겠다"* 하고 차선책 로직으로 우아하게 전환합니다.
-        3)  **상태 롤백 (Transaction Rollback):**
-        *   복잡한 마법 시전 도중 에러가 나면, 이미 소모된 마나를 돌려주고 캐릭터의 애니메이션을 원래대로 되돌리는 복구 작업을 `catch`문 안에서 처리합니다.
+    1. 직업(character.Profession) 시스템의 정교화: enum 활용
+    *   **파이터(Fighter):** 높은 체력과 스태미너, 묵직한 근접 공격력 보너스.
+    *   **로그(Rogue):** 극도로 빠른 속도, 가벼운 무기 사용, 기습 치명타 보너스.
+    *   **메이지(Mage):** 낮은 체력, 강력한 마나와 원소 주문 활용.
 
-    2. 전용 커스텀 예외 리팩토링
+    public enum character.Profession {
+    FIGHTER("전사", 1.3, 1.2, 0.8), // 체력계수 1.3, 힘계수 1.2, 속도계수 0.8
+    ROGUE("도적", 0.9, 0.9, 1.5),   // 체력계수 0.9, 힘계수 0.9, 속도계수 1.5 (초고속)
+    MAGE("마법사", 0.7, 0.6, 1.0);  // 체력계수 0.7, 힘계수 0.6, 속도계수 1.0 ...}
 
-    ##### 해법 A: "에러 코드(Enum) + 단 하나의 예외 클래스"
-    예외 클래스를 수십 개 만들지 않고, **`GameRuleException` 딱 하나만** 만듭니다. 대신 내부에 **에러의 종류를 나타내는 `Enum`**을 품게 만듭니다.
+    2. 가방(character.Inventory)의 독립: 컴포넌트화
+
+    캐릭터 안에 `List<item.Item>`을 대충 넣어두지 않고, **독립된 `character.Inventory` 클래스**로 캡슐화합니다.
+    *   가방 크기 제한(예: 10칸)이 있습니다.
+    *   가방이 꽉 찼는데 아이템을 주우려 하면 앞서 배운 `exception.GameRuleException(exception.ErrorCode.INVENTORY_FULL)`을 던집니다.
+    *   아이템 꺼내기, 넣기, 목록 보기가 오직 가방 객체의 책임이 됩니다.
+
+    3. 전투 전담 두뇌 `combat.CombatEngine`
+
+    드디어 `character.Character`에서 지저분한 계산 공식을 전부 뜯어내어 **`combat.CombatEngine`**으로 이관합니다.
+    이제 `character.Character`는 단지 **"내가 가진 스탯을 알려주는 게터"**와 **"순수 피해를 받아들이는 `applyDamage(int amount)`"**만 가지면 됩니다!
 
     ```java
-    // 1. 에러의 종류를 Enum으로 깔끔하게 정리
-    public enum ErrorCode {
-        PARTY_FULL("파티 정원이 초과되었습니다."),
-        INSUFFICIENT_STAMINA("스태미너가 부족합니다."),
-        DEAD_ACTION("사망한 상태에서는 행동할 수 없습니다.");
+    public class combat.CombatEngine {
 
-        private final String defaultMessage;
-        ErrorCode(String msg) { this.defaultMessage = msg; }
-    }
+        public static combat.AttackResult executeAttack(character.Character attacker, character.Character target) {
+            // 1. 생존 여부 검증
 
-    // 2. 예외 클래스는 이거 딱 하나만 유지!
-    public class GameRuleException extends RuntimeException {
-        private final ErrorCode errorCode;
+            // 2. 스태미너 소모량 계산 및 검증
 
-        public GameRuleException(ErrorCode errorCode) {
-            super(errorCode.defaultMessage);
-            this.errorCode = errorCode;
+            // 3. 기력 차감
+
+            // 4. [직업 보너스가 반영된 공격력 계산]
+
+            // 5. 속성 상성 및 방어력 감쇄 계산
+
+            // 6. [핵심] 캐릭터에게 순수 계산 결과만 적용!
+            target.applyDamage(finalDamage);
+
+            // 7. 영수증 반환
+            return new combat.AttackResult(attacker.getName(), target.getName(), finalDamage, elementMultiplier, !target.isAlive());
         }
-        public ErrorCode getErrorCode() { return errorCode; }
-    }
-
-    // 3. 던질 때:
-    throw new GameRuleException(ErrorCode.PARTY_FULL);
-
-    // 4. 잡을 때:
-    catch (GameRuleException e) {
-        if (e.getErrorCode() == ErrorCode.PARTY_FULL) { ... }
     }
     ```
-    이렇게 하면 클래스 수십 개를 만들 필요 없이 `Enum`에 상수 하나만 툭툭 추가하면 끝나므로 극도로 컴팩트해집니다!
 
-    ##### 해법 B: 함수형 프로그래밍 스타일 (`Result` 객체 반환)
-    최신 언어들(Rust, Kotlin)이나 현대 자바 고수들은 아예 예외(`throw`) 자체를 기피하고, **"성공 또는 실패의 결과"를 담은 불변 레코드**를 반환하는 방식을 선호합니다.
-    *   `public record ActionOutcome(boolean isSuccess, String errorMsg)`
-    *   시스템 에러(Null, 메모리 부족, 파일 깨짐)만 `Exception`으로 던지고,
-    *   게임 규칙(스태미너 부족, 빗나감)은 그냥 정상적인 게임의 한 결과이므로 **레코드에 담아서 반환**하는 것입니다.
+### [오늘의 복습 실습 과제]
 
-    ---
+진정한 RPG 엔진의 뼈대를 직접 조립해 볼 시간입니다!
 
-### [이번 세션의 3대 리팩토링 미션]
-
-#### 미션 1: 잡다한 예외 클래스 다이어트 (`ErrorCode` 도입)
-*   **문제점:** `PartyFullException`, `InsufficientStaminaException` 등 클래스 파일만 늘어나는 고전적 구조.
-*   **해결:** 예외 클래스들을 싹 지우고, **`ErrorCode` Enum** 하나와 **단일 `GameRuleException`**으로 완전히 슬림화합니다.
-
-#### 미션 2: 스탯 오염 버그 원천 차단 (Derived Stat 정규화)
-*   **문제점:** `equipWeapon()`에서 `this.strength += bonus` 처럼 캐릭터의 기본 힘과 스태미너 소모량 변수 자체를 덮어쓰고 있었습니다. (나중에 버프 마법이 걸리거나 무기를 벗을 때 스탯이 꼬임)
-*   **해결:**
-    *   캐릭터의 `strength`는 항상 **'순수 기본 힘'**으로 보존합니다.
-    *   `getTotalAttackPower()`와 `getRequiredStamina()` 메서드를 만들어, **공격하는 순간에만 무기 수치를 합산하여 동적으로 계산(Computed Property)**하도록 바꿉니다.
-
-#### 미션 3: 파티 캡슐화 완벽 봉쇄
-*   **문제점:** `Party.getMembers()`가 내부 리스트를 그대로 노출하여 외부에서 마음대로 지우거나 추가할 위험이 있음.
-*   **해결:** `Collections.unmodifiableList(members)`로 감싸서 반환해, 외부에서는 오직 '읽기(조회)'만 가능하도록 안전핀을 꽂습니다.
-
->> #### [과제 요구사항]
-> 1. `ErrorCode.java`와 `GameRuleException.java`를 작성하고, 불필요해진 구형 예외 클래스 파일들은 깔끔하게 정리합니다.
-> 2. `Character.java`에서 `equipWeapon()` 내부의 스탯 덧셈/뺄셈(`this.strength += ...`, `this.staminaCost += ...`)을 전부 제거하고, `getTotalAttackPower()` 및 `getRequiredStamina()`를 도입하세요.
-> 3. `Party.java`의 `getMembers()`에 `Collections.unmodifiableList`를 적용하세요.
-> 4. `GameApp.java`에서:
->    *   `catch (GameRuleException e)` 하나로 잡은 뒤, `switch (e.getErrorCode())` 또는 `if (e.getErrorCode() == ...)`를 활용하여 에러 종류별로 메시지를 분기 처리해 보세요.
+> #### [과제 요구사항]
+>
+> 1. **`exception.ErrorCode.java` 확장:**
+>    *   `INVENTORY_FULL("인벤토리가 가득 찼습니다.")` 상수를 추가하세요.
+>
+> 2. **`character.Profession.java` 작성:**
+>    *   위의 예시처럼 `FIGHTER`, `ROGUE`, `MAGE` 직업을 가진 Enum을 작성하세요.
+>
+> 3. **`character.Inventory.java` 작성:**
+>    *   슬롯 제한(`capacity`)을 가지며, `addItem()`, `removeItem()`, `getItems()`를 제공하는 인벤토리 클래스를 작성하세요.
+>
+> 4. **`character.Character.java`의 혁신적 다이어트:**
+>    *   필드에 `character.Profession profession`과 `character.Inventory inventory`를 추가하세요.
+>    *   생성자에서 기본 스탯을 받을 때, 직업의 배율(`hpMultiplier`, `speedMultiplier`)을 곱해 실제 최대 체력과 속도를 결정하도록 변경해 보세요!
+>    *   기존의 비대한 `takeDamage(...)`와 `attack(...)` 계산식을 과감히 걷어내고:
+>        *   `public void applyDamage(int amount)`: 순수 데미지만 받아 HP를 깎고 사망 판정만 하는 단순한 메서드로 축소하세요.
+>        *   `public void consumeStamina(int amount)`: 스태미너만 차감하는 단순 메서드를 만드세요.
+>
+> 5. **`combat.CombatEngine.java` 작성:**
+>    *   위의 가이드 코드처럼 `executeAttack(character.Character attacker, character.Character target)`을 구현하세요.
+>
+> 6. **`GameApp.java` 실전 시나리오 테스트:**
+>    *   [전사(Fighter)]와 [도적(Rogue)] 캐릭터를 생성합니다. (직업 배율에 의해 기본 스탯이 달라진 것을 확인!)
+>    *   전사의 인벤토리에 포션과 여분의 무기를 몇 개 집어넣어 보고 가방 출력을 확인합니다.
+>    *   `combat.CombatEngine.executeAttack(fighter, rogue)`를 실행하여, 독립된 엔진이 전투를 완벽하게 시뮬레이션하고 영수증을 뱉어내는지 확인하세요!
 
     */
 
     public static void main(String[] args) {
 
-        // 복습 과제: 중간 점검: 아키텍처 종합 리뷰 및 리팩토링
+        // 복습 과제: 엔티티와 서비스의 분리
 
         System.out.println("==================================================");
-        System.out.println("   위저드리 8 엔진 1~3단계 리팩토링 종합 검증 테스트   ");
+        System.out.println("   위저드리 8 엔진 4단계: 직업, 가방, 전투엔진 종합 검증   ");
         System.out.println("==================================================\n");
 
-        // [검증 1] 스탯 오염 방지 및 동적 계산(Derived Stat) 테스트
-        System.out.println("▶ [검증 1] 순수 힘 보존 및 무기 교체 스탯 계산 검증");
-        Character fighter = new Character("전사", 100, 15, 100, 10);
-        System.out.println("전사의 순수 기본 힘: " + fighter.getStrength()); // 15여야 함
-        System.out.println("전사의 맨손 공격력: " + fighter.getTotalAttackPower()); // 15여야 함
+        // [검증 1] 직업(character.Profession)에 따른 동적 스탯 배율 검증
+        System.out.println("▶ [1] 직업별 스탯 보정치(Multiplier) 확인");
+        // 기본 인자: 체력 100, 힘 20, 기력 100, 속도 10
+        character.Character fighter = new Character("바바리안", Profession.FIGHTER,100, 20, 100, 10);
+        character.Character rogue = new character.Character("어쌔신",Profession.ROGUE, 100, 20, 100, 10);
 
-        Weapon ironSword = new Weapon("철검", 10, 10, ElementType.NORMAL);
-        fighter.equipWeapon(ironSword);
-        System.out.println("철검(+10) 착용 후 총 공격력: " + fighter.getTotalAttackPower()); // 25여야 함
-        System.out.println("철검 착용 후에도 전사의 순수 힘: " + fighter.getStrength()); // 여전히 15로 무결해야 함!
+        System.out.println(fighter.getName() + " [" + fighter.getProfession().getDisplayName() + "] -> " +
+                "HP: " + fighter.getMaxHp() + "(x1.3), 힘: " + fighter.getStrength() + "(x1.2), 속도: " + fighter.getSpeed() + "(x0.8)");
+        System.out.println(rogue.getName() + " [" + rogue.getProfession().getDisplayName() + "] -> " +
+                "HP: " + rogue.getMaxHp() + "(x0.9), 힘: " + rogue.getStrength() + "(x0.9), 속도: " + rogue.getSpeed() + "(x1.5)");
         System.out.println();
 
-        // [검증 2] 파티 컬렉션 캡슐화 불변 뷰(UnmodifiableList) 검증
-        System.out.println("▶ [검증 2] 파티 캡슐화 안전핀(외부 조작 차단) 검증");
-        Party party = new Party();
-        party.addMember(fighter);
-
+        // [검증 2] 독립된 인벤토리(character.Inventory) 시스템 및 용량 초과 예외 검증
+        System.out.println("▶ [2] 인벤토리 아이템 수납 및 10칸 초과(INVENTORY_FULL) 검증");
         try {
-            // 외부에서 파티 정원 규칙을 무시하고 강제로 리스트를 조작하려 시도!
-            Character hacker = new Character("해커", 10, 10, 10, 10);
-            party.getMembers().add(hacker);
-            System.out.println("❌ 버그 발생: 외부에서 파티 리스트를 직접 변조했습니다!");
-        } catch (UnsupportedOperationException e) {
-            System.out.println("✔ 안전 확인: Collections.unmodifiableList가 외부의 리스트 변조 시도를 완벽 차단했습니다!");
-        }
-        System.out.println();
-
-        // [검증 3] ErrorCode Enum 기반 단일 예외 처리 (switch 패턴 분기)
-        System.out.println("▶ [검증 3] 단일 GameRuleException과 ErrorCode 분기 검증");
-
-        // 시나리오 3-A: 스태미너 고갈 테스트
-        Weapon bfs = new Weapon("초거대 대검", 50, 999, ElementType.FIRE);
-        fighter.equipWeapon(bfs);
-        Character goblin = new Character("고블린", 50, 5, 50, 8);
-
-        handleGameAction(() -> fighter.attack(goblin));
-
-        // 시나리오 3-B: 파티 6인 초과 가입 테스트
-        handleGameAction(() -> {
-            System.out.println("\n[파티 모집] 7명의 동료 가입 시도 중...");
-            List<Character> recruits = List.of(
-                    new Character("도적", 80, 10, 80, 15),
-                    new Character("사제", 70, 5, 80, 10),
-                    new Character("마법사", 50, 20, 60, 12),
-                    new Character("발키리", 120, 15, 100, 11),
-                    new Character("로드", 140, 18, 90, 8),
-                    new Character("음유시인", 75, 8, 70, 14) // 7번째!
-            );
-            for (Character c : recruits) {
-                party.addMember(c);
-                System.out.println("-> " + c.getName() + " 파티 가입 성공!");
+            System.out.println(fighter.getName() + "의 가방에 아이템 11개 수납 시도...");
+            for (int i = 1; i <= 11; i++) {
+                fighter.getInventory().addItem(new HealingPotion("체력 물약 " + i, 1, 15, 20));
+                System.out.println("-> [성공] 가방에 물약 " + i + "번 수납 완료 (현재 " + fighter.getInventory().getItems().size() + "/10)");
             }
-        });
-
-        // 시나리오 3-C: 사망자 행동 시도 테스트
-        handleGameAction(() -> {
-            System.out.println("\n[사망자 행동] 빈사 상태 고블린의 공격 시도...");
-            goblin.takeDamage("치명타", 9999, ElementType.NORMAL); // 고블린 즉사
-            goblin.attack(fighter); // 사망 상태에서 공격 시도!
-        });
-    }
-
-    // 예외를 받아 ErrorCode별로 예쁘게 UI 피드백을 주는 통합 에러 핸들러
-    private static void handleGameAction(Runnable action) {
-        try {
-            action.run();
         } catch (GameRuleException e) {
-            System.out.print("⚠️ [시스템 감지] ");
-            // ErrorCode Enum 하나로 모든 예외 상황을 깔끔하게 스위칭!
-            switch (e.getErrorCode()) {
-                case INSUFFICIENT_STAMINA ->
-                        System.out.println("기력 부족 경고! 스태미너가 모자라 행동할 수 없습니다. (" + e.getMessage() + ")");
-                case PARTY_FULL ->
-                        System.out.println("파티 정원 초과! 더 이상 동료를 받을 수 없습니다. (최대 6명)");
-                case DEAD_ACTION ->
-                        System.out.println("사망 판정! 쓰러진 캐릭터는 행동할 수 없습니다. (" + e.getMessage() + ")");
-                default ->
-                        System.out.println("규칙 위반 발생: " + e.getMessage());
-            }
+            System.out.println("✔ 안전망 작동: " + e.getMessage() + " (에러코드: " + e.getErrorCode() + ")");
         }
-    }
+        System.out.println();
 
+        // [검증 3] CombatEngine을 통한 전투 공방 시뮬레이션
+        System.out.println("▶ [3] CombatEngine을 통한 전투 공방 시뮬레이션");
+        Weapon fireAxe = new Weapon("화염 도끼", 15, 12, ElementType.FIRE);
+        Armor earthLeather = new Armor("대지의 가죽옷", 6, ElementType.EARTH);
+
+        fighter.equipWeapon(fireAxe);
+        rogue.equipArmor(earthLeather);
+
+        try {
+            System.out.println("\n[전투 발생] 바바리안이 어쌔신을 공격합니다!");
+            // character.Character 내부 메서드가 아니라, 독립된 CombatEngine에 위임하여 계산!
+            AttackResult result = CombatEngine.executeAttack(fighter, rogue);
+
+            if (result.hasElementalAdvantage()) {
+                System.out.println("★ 화염 속성이 대지 속성을 강타했습니다! (1.5배 피해)");
+            }
+            System.out.println("피해량: " + result.damage() + " 데미지!");
+            System.out.println("어쌔신의 잔여 체력: " + rogue.getCurrentHp() + "/" + rogue.getMaxHp());
+            System.out.println("바바리안의 잔여 기력: " + fighter.getCurrentStamina() + "/" + 100);
+
+        } catch (GameRuleException e) {
+            System.out.println("⚠️ 전투 에러: " + e.getMessage());
+        }
+        System.out.println();
+
+        // [검증 4] 피격당한 도적의 물약 사용(다형성 useItem) 회복
+        System.out.println("▶ [4] 다형성을 활용한 물약 사용 검증");
+        Usable potion = new HealingPotion("특급 상처 치료제", 1, 150, 30);
+        rogue.useItem(potion);
+
+    }
 
 }

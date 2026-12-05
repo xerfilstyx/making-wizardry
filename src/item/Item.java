@@ -1,3 +1,5 @@
+package item;
+
 public abstract class Item {
 
     // 아이템의 공통 속성(뼈대)을 정의하는 추상 클래스

@@ -1,3 +1,5 @@
+package exception;
+
 public class GameRuleException extends RuntimeException {
 
     private final ErrorCode errorCode;

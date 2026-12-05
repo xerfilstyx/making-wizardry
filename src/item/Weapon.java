@@ -1,3 +1,7 @@
+package item;
+
+import combat.ElementType;
+
 public class Weapon {
 
     // 위저드리의 캐릭터는 순수 힘과 무기를 통해 자신의 공격력을 결정한다고 전제하고 로직을 구성

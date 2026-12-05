@@ -1,3 +1,7 @@
+package item;
+
+import character.Character;
+
 public class StaminaPotion extends Item implements Usable {
 
     private int recoverAmount;
