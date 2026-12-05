@@ -1,6 +1,7 @@
 package combat;
 
 import character.Character;
+import event.*;
 import exception.*;
 
 public class CombatEngine {
@@ -58,8 +59,16 @@ public class CombatEngine {
         // 5. [핵심] 캐릭터에게 순수 계산 결과만 적용
         target.applyDamage(calculatedDamage);
 
-        // 6. DTO 반환
-        return new AttackResult(attacker.getName(), target.getName(), calculatedDamage, elementMultiplier, !target.isAlive());
+        // 6. 공격 결과 DTO를 생성
+        AttackResult result = new AttackResult(attacker.getName(), target.getName(), calculatedDamage, elementMultiplier, !target.isAlive());
+
+        // 7. EventBus를 통해 이벤트를 청취자들에게 전달
+        EventBus.publish(new AttackEvent(
+                result.attackerName(), result.targetName(), result.damage(), result.hasElementalAdvantage(), result.isTargetKilled()
+        ));
+
+        // 8. DTO 반환
+        return result;
 
     }
 

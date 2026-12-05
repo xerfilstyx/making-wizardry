@@ -1,92 +1,145 @@
 import character.Character;
 import character.*;
+import event.ConsoleLogListener;
+import event.EventBus;
 import state.*;
 
 import java.util.Scanner;
 
 public class GameApp {
 
-    // 상태 패턴을 활용한 게임 흐름 제어 + 복습 과제
+    // 옵저버 패턴과 이벤트 시스템 구현 + 복습 과제
 
     /*
 
-    1. 상태 패턴(State Pattern)
-    *   플레이어는 3D 던전 복도를 뚜벅뚜벅 걸어 다닙니다. (**탐험 모드: Exploration**)
-    *   그러다 복도 구석에서 순찰 중이던 고블린 무리와 눈이 마주치는 순간, 화면이 번쩍이며 전투 화면으로 전환됩니다! (**전투 모드: Combat**)
-    *   전투 중에는 이동 키(W, A, S, D)가 잠기고, 오직 공격/마법/도주 커맨드만 활성화됩니다.
-    *   고블린을 모두 처치하면 승리 팡파르와 함께 다시 복도를 걸어 다니는 화면으로 자연스럽게 복귀합니다.
-
-    이처럼 **"현재 게임이 어떤 상태인가에 따라 플레이어의 입력과 게임의 규칙이 완전히 달라지는 메커니즘"**을 소프트웨어 공학에서는 **유한 상태 머신(FSM: Finite State Machine)**, 디자인 패턴에서는 **상태 패턴(State Pattern)**이라고 부릅니다.
-
-    이를 거대한 if-else if 혹은 switch 조건문으로 처리하지 않고,
-
-    *   **"상태 자체를 하나의 독립된 객체(클래스)로 만든다!"**
-    *   `ExplorationState`, `CombatState`, `InventoryState` 클래스를 각각 따로 만듭니다.
-    *   게임 본체(`GameContext`)는 그저 **"현재 상태야, 플레이어가 'MOVE'를 눌렀는데 네가 알아서 처리해"**라고 넘겨버립니다.
-    *   상태 전환이 필요하면? `context.changeState(new CombatState())` 처럼 부품만 갈아 끼우면 끝납니다!
-
-    2. 상태 패턴의 구성 요소
+    1. 이벤트 주도 아키텍쳐의 개념: 게임 엔진은 콘솔 창(`System.out.println`)에 관심이 없다
+    *   전투 수치를 계산해야 할 순수한 계산 엔진이 `SoundEngine.playSound("sword_clang.wav")`, `ParticleEngine.spawnBloodEffect()` 같은 그래픽/오디오 코드를 잔뜩 품게 되면, 로직과 화면의 분리는 완전히 물거품이 됩니다.
+    *   전투 엔진은 화면이나 사운드가 어떻게 돌아가는지 전혀 알 필요가 없습니다. 그저 사건이 터졌을 때 **"이런 일이 일어났습니다!" 하고 전파(Event)를 쏘아 올리기만(Publish)** 하면 됩니다.
 
     ```
-    [GameContext (게임 본체 / 상황판)]
-       ├── Party playerParty (아군 파티)
-       ├── GameState currentState (현재 활성화된 상태)
-       └── changeState(GameState nextState) ➔ 상태 전환 총괄
-
-    [interface GameState (모든 상태의 공통 규약)]
-       ├── onEnter(context)   : 해당 상태로 들어올 때 1회 실행 (예: "전투 BGM 재생")
-       ├── handleInput(context, command) : 플레이어 입력 처리
-       └── onExit(context)    : 해당 상태를 빠져나갈 때 1회 실행 (예: "전리품 정산")
-
-    [구체적인 상태 구현체들]
-       ├── ExplorationState (탐험: 이동, 몬스터 조우 시 전투 상태로 전환)
-       ├── CombatState      (전투: 턴제 큐 실행, 적 전멸 시 탐험 상태로 복귀)
-       └── InventoryState   (가방: 아이템 사용 및 열람)
+    [CombatEngine (방송국)]
+       │
+       │ "도적이 고블린에게 25의 치명타 피해를 입히고 사살함!" (AttackEvent 발행)
+       ▼
+    [EventBus (전파 탑)]
+       │
+       ├──▶ [ConsoleLogListener (콘솔 라디오)]: "콘솔 창에 텍스트 로그 출력"
+       ├──▶ [AudioListener (오디오 라디오)]  : "효과음(칼 휘두르는 소리, 비명 소리) 재생"
+       └──▶ [3DViewListener (그래픽 라디오)] : "고블린 머리 위에 25 띄우고 사망 애니메이션 재생"
     ```
 
-    3. 구체적인 아키텍쳐의 구성
+    -> 전투 엔진은 라디오 청취자가 1명이든 100명이든, 콘솔 창이든 화려한 3D 화면이든 신경 쓰지 않습니다. 이것이 바로 상용 게임 엔진의 심장이라 불리는 **'이벤트 주도 아키텍처(Event-Driven Architecture)'**입니다.
 
-    ① 공통 인터페이스: `src/state/GameState.java` - 상태 시작(onEnter()), 플레이어 입력(handleInput()), 상태 퇴장(onExit())
-    ② 상태 관리 본체: `src/state/GameContext.java` - 상태의 전환과 관련된 메서드, 사용자의 입력을 받아 처리(적용)하는 메서드가 반드시 필요합니다.
-    특히 각 현재 상태 객체에게 명령 처리를 전적으로 위임하는 것이 핵심입니다!
+    2. 이벤트 DTO, 청취자 (인터페이스), 전파 중계소
+
+    1)  **`GameEvent` (사건 데이터):**
+        *   무슨 일이 일어났는지를 담는 불변의 영수증 (Record).
+        *   예: `AttackEvent` (공격자, 피격자, 피해량, 치명타 여부, 사망 여부)
+    2)  **`GameEventListener` (청취자 인터페이스):**
+        *   전파를 수신할 모든 리스너들의 규약: `void onEvent(GameEvent event);`
+    3)  **`EventBus` (전파 중계소):**
+        *   리스너들을 등록(`register`)받고, 이벤트가 들어오면 모든 리스너에게 뿌려주는(`publish`) 중앙 통제소.
+
+    ```
+    public class EventBus {
+        // 라디오 청취자(리스너) 명단
+        private static final List<GameEventListener> listeners = new ArrayList<>();
+
+        // 청취자 등록
+        public static void register(GameEventListener listener) {
+            listeners.add(listener);
+        }
+
+        // 전파 방송 (이벤트 발생 시 모든 청취자에게 전달)
+        public static void publish(GameEvent event) {
+            for (GameEventListener listener : listeners) {
+                listener.onEvent(event);    // ConsoleLogListener, AudioListener, 3DViewListener 등 각각의 리스너가 정의하고 있는 onEvent()을 통해 기능에 맞게 대응(다형성)
+            }
+        }
+    }
+
+    public class ConsoleLogListener implements GameEventListener {
+
+        @Override
+        public void onEvent(GameEvent event) {
+            // [패턴 매칭] 들어온 이벤트가 공격 이벤트라면 콘솔에 출력!
+            if (event instanceof AttackEvent attack) {
+                if (attack.hasAdvantage()) { ... }
+            }
+        }
+    ```
+
+    3. 실무에서 사용하는 **4대 이벤트 패밀리(Family)** 분류
+
+    | 분류 (Event Family) | 대표적인 이벤트 클래스들 | 실전 활용처 |
+    | :--- | :--- | :--- |
+    | **1. 전투 이벤트군** (Combat) | `AttackEvent` (피해 발생)<br>`DeathEvent` (사망 발생)<br>`CombatEndedEvent` (전투 종료/승리) | 3D 피격 이펙트, 피격 사운드, 킬 카운트 집계, 전투 승리 팡파르 BGM |
+    | **2. 생명주기 / 상태 전환** (Lifecycle) | `StateChangedEvent` (상태 전환됨)<br>`TurnStartedEvent` (새 라운드 시작) | 화면 UI 모드 전환, 턴 큐 알림, 미니맵 갱신 |
+    | **3. 아이템 / 인벤토리** (Inventory) | `ItemUsedEvent` (물약/스크롤 소모)<br>`EquipmentChangedEvent` (장비 착용/해제)<br>`LootAcquiredEvent` (아이템 획득) | 가방 UI 갱신, 장비 탈착 사운드, 인벤토리 정리 |
+    | **4. 탐험 / 환경 상호작용** (World) | `PartyMovedEvent` (1보 전진함)<br>`TrapTriggeredEvent` (함정 밟음)<br>`DoorOpenedEvent` (문 열림) | 발소리 사운드, 3D 카메라 이동, 함정 그래픽 |
+
+    4. 현대 자바가 주는 축복: "레코드(Record)는 1줄이다!"
+
+    과거 자바 8 시절에는 이벤트 클래스를 하나 만들려면 30~40줄씩 보일러플레이트 코드를 써야 했기 때문에 15개만 만들어도 부담스러웠습니다.
+
+    하지만 우리가 배운 최신 자바의 **`record`**를 활용하면, 이벤트 파일 하나는 **단 한 줄**로 끝납니다:
+
+    ```java
+    // 전투 종료 이벤트: 단 1줄!
+    public record CombatEndedEvent(boolean isVictory, int expEarned, int goldEarned) implements GameEvent {}
+
+    // 상태 전환 이벤트: 단 1줄!
+    public record StateChangedEvent(String previousState, String newState) implements GameEvent {}
+    ```
+
+    5. DTO 반환(AttackResult)과 이벤트(AttackEvent)의 관계성
+
+    ```
+    [CombatEngine.executeAttack(attacker, target)]
+       │
+       ├──▶ 1. [Return AttackResult] (동기적 반환)
+       │        └── 수신자: CombatState (지휘관)
+       │        └── 용도: "적이 죽었으니 루프 중단하고 승리 처리하자!" (게임 룰 제어)
+       │
+       └──▶ 2. [Publish AttackEvent] (비동기적 방송)
+                └── 수신자: ConsoleLogListener, AudioListener, 3DParticleListener (관찰자들)
+                └── 용도: "화면에 글자 찍고, 3D 스파크 튀기고, 사운드 틀자!" (시청각 연출)
     ```
 
 > #### [과제 요구사항]
 >
-> 1. **신규 패키지 `state` 생성 및 클래스 작성:**
->    *   `src/state/GameState.java` (인터페이스: `onEnter`, `handleInput`, `onExit`)
->    *   `src/state/GameContext.java` (상태를 쥐고 전환을 조율하는 컨텍스트)
+> 1. **신규 패키지 `event` 생성 및 클래스 작성:**
+>    *   `src/event/GameEvent.java` (인터페이스)
+>    *   `src/event/AttackEvent.java` (Record: `attackerName`, `targetName`, `damage`, `hasAdvantage`, `isTargetKilled`)
+>    *   `src/event/GameEventListener.java` (인터페이스: `void onEvent(GameEvent event)`)
+>    *   `src/event/EventBus.java` (중계소: `register`, `publish`)
+>    *   `src/event/ConsoleLogListener.java` (이벤트를 받아 콘솔에 예쁘게 찍어주는 리스너)
 >
-> 2. **`ExplorationState.java` 구현 (탐험 상태):**
->    *   `onEnter`: `"던전 복도를 탐험합니다. (명령어: MOVE, REST)"` 출력.
->    *   `handleInput`:
->        *   `"MOVE"` 입력 시: `"발걸음을 옮깁니다..."` 출력 후, 적 무리(`Party monsterParty`)를 생성하여 **`context.changeState(new CombatState(monsterParty))`로 전투 상태로 전환**하세요!
->        *   `"REST"` 입력 시: 파티원들의 체력과 스태미너를 회복.
->    *   `onExit`: `"탐험을 멈추고 긴장 상태로 전환합니다."` 출력.
+> 2. **`CombatEngine.java` 수정:**
+>    *   데미지 계산과 체력 차감이 끝난 직후, 결과를 이벤트로 만들어 전파를 쏩니다!
+>        ```java
+>        EventBus.publish(new AttackEvent(
+>            attacker.getName(), target.getName(), finalDamage,
+>            result.hasElementalAdvantage(), !target.isAlive()
+>        ));
+>        ```
 >
-> 3. **`CombatState.java` 구현 (전투 상태):**
->    *   생성자로 적 파티(`Party monsterParty`)를 전달받습니다.
->    *   `onEnter`: `"적과 조우했습니다! 전투가 시작됩니다! (명령어: FIGHT)"` 출력 및 몬스터 상태 출력.
->    *   `handleInput`:
->        *   `"FIGHT"` 입력 시:
->            *   `turnQueue`를 만들어 아군과 적군의 이니셔티브를 굴려 넣고, 1턴 동안 서로 가장 앞선 타겟(`getFrontTarget()`)을 공격하도록 `CombatEngine.executeAttack()`을 실행합니다.
->            *   공격 후 **적 파티가 전멸(`monsterParty.isAllWipedOut()`)했는지 검사**하세요.
->            *   전멸했다면 `"전투에서 승리했습니다!"` 출력 후 **`context.changeState(new ExplorationState())`를 호출하여 다시 탐험 모드로 복귀**하세요!
->    *   `onExit`: `"전투 상태를 종료하고 무기를 거둡니다."` 출력.
+> 3. **`CombatState.java` 다이어트:**
+>    *   `CombatState` 내부의 `System.out.println("🗡️ [" + attacker.getName() + "] -> ...")`와 사망 출력문을 **전부 삭제**하세요.
+>    *   전투 루프는 이제 글자를 찍지 않고 오직 `CombatEngine.executeAttack()`만 묵묵히 호출합니다. (로그 출력은 `EventBus`를 통해 `ConsoleLogListener`가 알아서 가로채서 화면에 찍어줍니다!)
 >
-> 4. **`GameApp.java` 시뮬레이션:**
->    *   아군 파티(전사, 도적)를 생성하고 `GameContext`를 초기 상태(`new ExplorationState()`)로 시작합니다.
->    *   가상의 입력 시나리오를 연속으로 주입해 봅니다:
->        *   `context.processInput("MOVE");` ➔ 탐험 중 적 조우하여 전투로 전환!
->        *   `context.processInput("FIGHT");` ➔ 전투 1라운드 진행!
->        *   적 전멸할 때까지 `"FIGHT"` ➔ 적 사망 후 자동으로 다시 탐험 상태로 복귀하는지 확인!
->        *   복귀 후 다시 `context.processInput("MOVE");` ➔ 또 다음 방으로 이동하는 루프 확인!
+> 4. **`GameApp.java` 검증:**
+>    *   게임 시작 직전(`main` 맨 첫 줄)에 리스너를 딱 한 번 등록합니다:
+>        `EventBus.register(new ConsoleLogListener());`
+>    *   게임을 실행하여 `MOVE` ➔ `FIGHT`를 진행했을 때, **`CombatState` 안에 출력문이 하나도 없음에도 콘솔에 `[전투 로그]`가 완벽하게 찍히는지 확인**하세요!
 
     */
 
     public static void main(String[] args) {
 
-        // 복습 과제: 상태 패턴을 활용한 게임 흐름 제어
+        // 복습 과제: 옵저버 패턴과 이벤트 시스템 구현
+
+        EventBus.register(new ConsoleLogListener());
 
         System.out.println("==================================================");
         System.out.println("    ★ WIZARDRY 8 JAVA ENGINE (FSM PROTOTYPE) ★    ");

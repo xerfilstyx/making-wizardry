@@ -65,10 +65,6 @@ public class CombatState implements GameState {
                     try {
                         System.out.println("\n--- [제 [" + turn +"] 라운드] ---");
                         AttackResult result = CombatEngine.executeAttack(attacker, target);
-                        System.out.println("🗡️ [" + attacker.getName() + "] -> [" + target.getName() + "] 공격! (" + result.damage() + " 데미지)");
-                        if (result.isTargetKilled()) {
-                            System.out.println("☠️ " + target.getName() + "이(가) 쓰러졌습니다!");
-                        }
                         turn++;
                     } catch (Exception e) {
                         System.out.println("⚠️ " + e.getMessage());
