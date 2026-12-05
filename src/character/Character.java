@@ -25,12 +25,12 @@ public class Character {
         this.name = name;
         this.profession = profession;
         this.maxHp = (int) (maxHp * profession.getHpMultiplier());
-        this.currentHp = maxHp;
+        this.currentHp = this.maxHp;
         this.strength = (int) (strength * profession.getStrengthMultiplier());
         this.speed = (int) (speed * profession.getSpeedMultiplier());
         this.isAlive = true;
         this.maxStamina = maxStamina;
-        this.currentStamina = maxStamina;
+        this.currentStamina = this.maxStamina;
         this.equippedWeapon = null;         // 캐릭터 생성시에는 맨손
         this.equippedArmor = null;          // 캐릭터 생성시에는 맨몸
     }
@@ -113,7 +113,6 @@ public class Character {
         if (this.currentHp <= 0) {
             this.currentHp = 0;
             this.isAlive = false;
-            System.out.println(this.name + "이 쓰러졌습니다! (현재 HP: " + this.currentHp + "/" + this.maxHp + ")");
         }
 
     }

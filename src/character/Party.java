@@ -55,7 +55,9 @@ public class Party {
         System.out.println("=== [파티 상태] ===");
         for (Character member : members) {
             String status = member.isAlive() ? "O" : "X";
-            System.out.printf("[%s] HP: (%d/%d), 기력: (%d/%d), 생존: (%s)\n", member.getName(), member.getCurrentHp(), member.getMaxHp(), member.getCurrentStamina(), member.getMaxStamina(), status);
+            System.out.printf("[%s|%s] HP: (%d/%d), 기력: (%d/%d), 생존: (%s)\n",
+                    member.getName(), member.getProfession().getDisplayName(),
+                    member.getCurrentHp(), member.getMaxHp(), member.getCurrentStamina(), member.getMaxStamina(), status);
         }
         System.out.println("================");
 
