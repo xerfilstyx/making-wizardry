@@ -3,6 +3,7 @@ package state;
 import character.Character;
 import character.Party;
 import character.Profession;
+import combat.EncounterService;
 
 public class ExplorationState implements GameState {
 
@@ -25,12 +26,8 @@ public class ExplorationState implements GameState {
             case "MOVE" -> {
                 System.out.println("\n👣 발걸음을 앞으로 옮깁니다... 바닥에서 덜컥하는 소리가 납니다!");
 
-                // 몬스터 파티 조우! (실제 고블린 몬스터 2마리 스폰)
-                Party monsterParty = new Party();
-                Character goblin1 = new Character("고블린 정찰병", Profession.ROGUE,40, 10, 40, 12);
-                Character goblin2 = new Character("고블린 투사", Profession.FIGHTER, 60, 14, 50, 7);
-                monsterParty.addMember(goblin1);
-                monsterParty.addMember(goblin2);
+                // 몬스터 파티 조우! -> 인카운터 서비스와 몬스터 팩토리로 랜덤한 몬스터 파티 생성
+                Party monsterParty = EncounterService.generateEncounter(3);
 
                 // [상태 전환] 전투 상태로 진입!
                 context.changeState(new CombatState(monsterParty));
