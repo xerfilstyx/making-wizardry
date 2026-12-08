@@ -1,12 +1,19 @@
 package state;
 
 import character.Party;
+import world.DungeonLoader;
+import world.DungeonMap;
 
 public class GameContext {
 
     private final Party playerParty;
     private GameState currentState;
     private boolean isRunning;
+
+    // 던전 맵 객체와 초기 플레이어 좌표
+    private DungeonMap dungeonMap = new DungeonMap(DungeonLoader.loadMapLines("samplePath"));;
+    private int playerX = 1;
+    private int playerY = 1;
 
     public GameContext(Party playerParty, GameState initialState) {
         this.playerParty = playerParty;
@@ -42,5 +49,12 @@ public class GameContext {
 
     public Party getPlayerParty() { return playerParty; }
     public boolean isRunning() { return isRunning; }
+    public DungeonMap getDungeonMap() { return dungeonMap; }
+    public int getPlayerX() { return playerX; }
+    public int getPlayerY() { return playerY; }
+
+    // 플레이어 좌표 세터
+    public void setPlayerX(int newPlayerX) { this.playerX = newPlayerX; }
+    public void setPlayerY(int newPlayerY) { this.playerY = newPlayerY; }
 
 }
