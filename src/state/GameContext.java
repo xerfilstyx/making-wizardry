@@ -1,8 +1,7 @@
 package state;
 
 import character.Party;
-import world.DungeonLoader;
-import world.DungeonMap;
+import world.*;
 
 public class GameContext {
 
@@ -14,6 +13,8 @@ public class GameContext {
     private DungeonMap dungeonMap = new DungeonMap(DungeonLoader.loadMapLines("samplePath"));;
     private int playerX = 1;
     private int playerY = 1;
+    // 던전 맵 플레이어의 시선 방향 객체
+    private Direction playerDirection = Direction.NORTH;    // 초기 시선 방향은 북쪽을 바라봄
 
     public GameContext(Party playerParty, GameState initialState) {
         this.playerParty = playerParty;
@@ -52,9 +53,11 @@ public class GameContext {
     public DungeonMap getDungeonMap() { return dungeonMap; }
     public int getPlayerX() { return playerX; }
     public int getPlayerY() { return playerY; }
+    public Direction getPlayerDirection() { return playerDirection; }
 
-    // 플레이어 좌표 세터
+    // 플레이어 좌표 및 시선 방향 세터
     public void setPlayerX(int newPlayerX) { this.playerX = newPlayerX; }
     public void setPlayerY(int newPlayerY) { this.playerY = newPlayerY; }
+    public void setPlayerDirection(Direction newDirection) { this.playerDirection = newDirection; }
 
 }
