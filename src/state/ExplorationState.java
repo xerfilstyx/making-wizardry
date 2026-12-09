@@ -3,7 +3,7 @@ package state;
 import character.Character;
 import character.Party;
 import combat.EncounterService;
-import world.Direction;
+import world.*;
 
 import java.util.List;
 
@@ -138,6 +138,7 @@ public class ExplorationState implements GameState {
             context.changeState(new CombatState(monsterParty));
         } else {
             System.out.println("\n👣 발걸음을 옮긴 곳에는 알 수 없는 정적만이 가득합니다.");
+            renderFirstPersonView(context);
             commandInformer();
         }
 
@@ -146,19 +147,7 @@ public class ExplorationState implements GameState {
     // [1인칭 시야 렌더러] 내 시선 방향 바로 앞 칸(Front 1)을 투시하여 풍경 묘사
     private void renderFirstPersonView(GameContext context) {
 
-        Direction dir = context.getPlayerDirection();
-        int frontX = context.getPlayerX() + dir.getDx();
-        int frontY = context.getPlayerY() + dir.getDy();
-
-        System.out.println("--------------------------------------------------");
-        System.out.println("👁️ [1인칭 시야] 시선 방향: [" + dir.getDisplayName() + "]쪽");
-
-        if (!context.getDungeonMap().isWalkable(frontX, frontY)) {
-            System.out.println("   [벽] 코앞이 거대한 이끼 낀 돌벽으로 막혀 있습니다.");
-        } else {
-            System.out.println("   [통로] 앞쪽으로 어두컴컴한 복도가 길게 이어져 있습니다.");
-        }
-        System.out.println("--------------------------------------------------");
+        AsciiViewportRenderer.render(context.getDungeonMap(), context.getPlayerX(), context.getPlayerY(), context.getPlayerDirection());
 
     }
 
