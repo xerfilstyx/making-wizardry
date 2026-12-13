@@ -11,7 +11,7 @@ import java.util.Scanner;
 
 public class GameApp {
 
-    // 장비 컴포넌트 분리와 맵 컬렉션의 실전 활용 + 복습 과제
+    // 장비 컴포넌트 분리와 맵 컬렉션의 실전 활용 + 복습 과제 2
 
     /*
 
@@ -97,11 +97,121 @@ public class GameApp {
 >    *   가방에서 `가죽 투구`와 `판금 갑옷`을 장착하고 총 방어력이 `13`이 되는지 확인합니다.
 >    *   이어서 가방의 `강철 투구`로 갈아 끼웠을 때, 가방 속 내용물을 출력해 보면 **`강철 투구`는 가방에서 사라지고, 벗겨진 `가죽 투구`가 가방 안으로 다시 들어와 있는지** 확인하세요!
 
+    2. 추가 논점
+
+    ### [논점 1] "인터페이스의 디폴트 메서드로 `getSlotType()`의 중복을 없앨 수 있는가?"
+
+    질문자님의 문제의식:
+    > *"착용 가능하다면 어딘가에는 반드시 슬롯이 할당되어야 하는데, 하위 클래스마다 일일이 `getSlotType()`을 구현하는 것은 불필요한 반복이다. 인터페이스의 `default` 메서드를 쓸 수 없을까?"*
+
+    결론부터 말씀드리면, **인터페이스의 `default` 메서드만으로는 이 문제를 해결할 수 없습니다.**
+    2단계에서 우리가 나누었던 대화를 떠올려 보시면 그 이유가 즉각 드러납니다:
+
+    *   **인터페이스는 인스턴스 필드(상태)를 가질 수 없습니다.**
+    *   만약 `Equippable` 인터페이스에 `default SlotType getSlotType()`을 만든다면, 그 안에 변수(`this.slotType`)를 저장할 수 없기 때문에 오직 고정된 상수(예: `return SlotType.MAIN_HAND;`)만 반환할 수 있습니다.
+    *   그러면 `Armor`가 투구(`HEAD`)인지, 장갑(`HANDS`)인지, 부츠(`FEET`)인지 구분해서 돌려줄 방법이 막힙니다.
+
+    #### 베테랑의 해결책: "중간 추상 클래스 (`EquipmentItem`) 도입"
+    이때 등장하는 자바 객체지향의 정석 패턴이 바로 **골격 구현(Skeletal Implementation) — 즉, 인터페이스와 구체 클래스 사이에 '추상 클래스'를 하나 더 세우는 것**입니다!
+
+    ```text
+    [abstract class Item] (모든 아이템의 뿌리: name, weight, goldValue)
+          ├── HealingPotion, StaminaPotion (implements Usable)
+          └── [abstract class EquipmentItem extends Item implements Equippable]  ◀── 신설!
+                 │  (여기에 'slotType' 필드를 선언하고 getSlotType()을 딱 1번만 구현!)
+                 ├── Weapon (공격력, 스태미너 소모, 원소 속성 보유)
+                 ├── Armor  (방어력, 원소 속성 보유)
+                 └── Accessory (추후 반지/목걸이용 스탯 보너스 보유)
+    ```
+
+    ### [논점 2] `Weapon`/`Armor` 클래스와 디아블로 2식 `SlotType`의 정합성 문제
+
+    여기서 2가지 매우 중요한 설계 질문이 생깁니다:
+
+    #### ① "투구, 갑옷, 장갑, 신발마다 클래스를 따로 만들어야 하나요?"
+    **절대 아닙니다!** 질문자님이 걱정하신 대로 그렇게 하면 `Helmet`, `Gloves`, `Boots`, `Belt`, `BodyArmor` 같은 **클래스 폭발(Class Explosion)**이 일어납니다.
+    *   투구든 갑옷이든 장갑이든 신발이든, 본질적으로 **"방어력(`defenseValue`)과 속성(`element`)을 제공한다"**는 데이터 구조가 100% 똑같습니다!
+    *   따라서 **`Armor` 클래스는 단 하나만 유지**하고, 생성할 때 `SlotType`만 다르게 꽂아주면 됩니다:
+        *   `new Armor("강철 투구", 5, SlotType.HEAD)`
+        *   `new Armor("가죽 장갑", 2, SlotType.HANDS)`
+        *   `new Armor("판금 갑옷", 12, SlotType.TORSO)`
+    *   참고로 **방패(Shield)** 역시 방어력과 속성을 제공하는 방어구의 일종이므로 `new Armor("카이트 실드", 6, SlotType.OFF_HAND)`로 완벽히 수용됩니다!
+
+    #### ② "디아블로 2의 숨겨진 함정: 반지(`RING_1`, `RING_2`)와 쌍수 무기(`MAIN_HAND`, `OFF_HAND`)!"
+    질문자님이 만드신 `SlotType`을 자세히 들여다보면, 현실 세계의 아주 기묘한 모순이 하나 발견됩니다:
+
+    > *"이 반지는 왼손 약지(`RING_1`) 전용 반지이고, 오른손 약지(`RING_2`)에는 못 끼우나요?"*
+    > *"단검은 주 무기(`MAIN_HAND`)에도 들 수 있고, 보조 무기(`OFF_HAND`)에도 들 수 있지 않나요?"*
+
+    만약 아이템이 `SlotType`을 **딱 1개만** 들고 있으면(`private SlotType slotType`), `"오른손 반지"`와 `"왼손 반지"`를 따로 구분해야 하는 우스꽝스러운 상황이 벌어집니다.
+
+    #### 20년 차 아키텍트의 깔끔한 해법: "단일 슬롯" 대신 "장착 가능 슬롯 집합 (`Set<SlotType>`)"!
+    우리가 3단계에서 배웠던 **`Set` 자료구조(특히 Enum 전용 초고속 `EnumSet`)**가 바로 여기서 빛을 발합니다!
+
+    아이템은 자신이 "어느 슬롯에 들어갈 수 있는가?"를 **`Set<SlotType> allowedSlots`**로 들고 있게 만듭니다:
+    *   **투구 (`Armor`):** `EnumSet.of(SlotType.HEAD)` (머리 슬롯에만 장착 가능)
+    *   **양손 대검 (`Weapon`):** `EnumSet.of(SlotType.MAIN_HAND)` (주무기 슬롯에만 장착 가능)
+    *   **단검 (`Weapon`):** `EnumSet.of(SlotType.MAIN_HAND, SlotType.OFF_HAND)` (주무기, 보조무기 양쪽 다 장착 가능!)
+    *   **반지 (`Accessory`):** `EnumSet.of(SlotType.RING_1, SlotType.RING_2)` (반지 1, 반지 2 아무 곳에나 장착 가능!)
+
+    그리고 `Equippable` 인터페이스는 이렇게 물어보면 됩니다:
+    ```java
+    public interface Equippable {
+        Set<SlotType> getAllowedSlots(); // "네가 들어갈 수 있는 슬롯 목록을 줘봐"
+
+        // [여기서 디폴트 메서드 활용!] 특정 슬롯에 낄 수 있는지 판정하는 공통 로직!
+        default boolean canEquipIn(SlotType slot) {
+            return getAllowedSlots().contains(slot);
+        }
+    }
+    ```
+    질문자님이 아까 언급하셨던 **인터페이스의 `default` 메서드**가 바로 이런 곳에 기가 막히게 쓰이는 것입니다!
+
+    ---
+
+    ### [제안] `item` 패키지 최종 리팩토링 청사진
+
+    당분간 `item` 패키지에 집중하기로 했으니, 위 논의를 종합한 **`item` 패키지 설계 청사진**을 확인해 보십시오:
+
+    ```text
+    src/item/
+     ├── SlotType.java       (Enum: 질문자님이 설계하신 디아블로2 스타일 10개 부위)
+     ├── Item.java           (Abstract: name, weight, goldValue)
+     ├── Usable.java         (Interface: void use(Character user))
+     ├── Equippable.java     (Interface: Set<SlotType> getAllowedSlots() + default canEquipIn())
+     ├── EquipmentItem.java  (Abstract extends Item implements Equippable: allowedSlots 보관!)
+     ├── Weapon.java         (extends EquipmentItem: bonusDamage, staminaCost, element)
+     ├── Armor.java          (extends EquipmentItem: defenseValue, element)
+     ├── Accessory.java      (extends EquipmentItem: bonusStrength, bonusMaxHp, bonusSpeed 등 - 목걸이/반지용!)
+     ├── HealingPotion.java  (extends Item implements Usable)
+     └── StaminaPotion.java  (extends Item implements Usable)
+    ```
+
+    > #### [추가 과제 요구사항 (`src/item/` 내부만 작업)]
+    > 1. `SlotType.java`: 작성하신 디아블로 2 스타일 10개 슬롯 유지.
+    > 2. `WeaponGrip.java` (Enum): `ONE_HANDED("한손 무기")`, `TWO_HANDED("양손 무기")` 구현.
+    > 3. `Equippable.java` (Interface):
+    >    *   `Set<SlotType> getAllowedSlots();` 선언.
+    >    *   `default boolean canEquipIn(SlotType slot) { return getAllowedSlots().contains(slot); }` 구현.
+    > 4. `EquipmentItem.java` (Abstract Class):
+    >    *   `extends Item implements Equippable`
+    >    *   `private final Set<SlotType> allowedSlots;` 필드 선언 및 `Collections.unmodifiableSet(allowedSlots)`를 반환하는 `getAllowedSlots()` **단 한 번 구현!**
+    > 5. `Weapon.java`:
+    >    *   `extends EquipmentItem`
+    >    *   필드: `bonusDamage`, `staminaCost`, `element`, `WeaponGrip grip`.
+    >    *   생성자: `WeaponGrip`이 `ONE_HANDED`면 `EnumSet.of(SlotType.MAIN_HAND, SlotType.OFF_HAND)`를, `TWO_HANDED`면 `EnumSet.of(SlotType.MAIN_HAND)`를 부모 생성자(`super`)에 넘겨 자동 설정! *(기존 코드 호환용 오버로딩 생성자도 `ONE_HANDED` 기본값으로 유지해 두시면 편리합니다.)*
+    > 6. `Armor.java`:
+    >    *   `extends EquipmentItem`
+    >    *   생성자에서 `SlotType`을 인자로 받아 `EnumSet.of(slotType)`으로 부모에 전달 (기본 생성자 오버로딩은 `SlotType.TORSO`).
+    > 7. `Accessory.java`:
+    >    *   `extends EquipmentItem`
+    >    *   장신구 보너스 스탯(`bonusHp`, `bonusStrength`, `bonusSpeed` 등)과 허용 슬롯(반지면 `EnumSet.of(RING_1, RING_2)`, 목걸이면 `EnumSet.of(NECK)`)을 갖도록 자유롭게 설계해 보세요!
+
     */
 
     public static void main(String[] args) {
 
-        // 복습 과제: 장비 컴포넌트 분리와 맵 컬렉션의 실전 활용
+        // 복습 과제: 장비 컴포넌트 분리와 맵 컬렉션의 실전 활용 두 번째(일부 에러 부분은 건드리지 않음)
 
         EventBus.register(new ConsoleLogListener());
 
@@ -119,7 +229,7 @@ public class GameApp {
 
         Item leatherHelm = new Armor("가죽 투구", 3, SlotType.HEAD);
         Item ironHelm = new Armor("강철 투구", 7, SlotType.HEAD);
-        Item plateArmor = new Armor("판금 갑옷", 10, SlotType.BODY);
+        Item plateArmor = new Armor("판금 갑옷", 10, SlotType.TORSO);
 
         warrior.getInventory().addItem(leatherHelm);
         warrior.getInventory().addItem(ironHelm);

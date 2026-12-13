@@ -2,7 +2,7 @@ package item;
 
 import combat.ElementType;
 
-public class Armor extends Item implements Equippable {
+public class Armor extends EquipmentItem {
 
     // 방어구 컴포지션
     // private final String name;
@@ -19,7 +19,7 @@ public class Armor extends Item implements Equippable {
     }
 
     public Armor(String name, int defenseValue, ElementType elementType) {
-        this(name, 10, 10, defenseValue, elementType, SlotType.BODY);
+        this(name, 10, 10, defenseValue, elementType, SlotType.TORSO);
     }
 
     public Armor(String name, int defenseValue, SlotType slotType) {
