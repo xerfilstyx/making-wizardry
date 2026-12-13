@@ -30,7 +30,7 @@ public class DungeonMap {
     public boolean isWalkable(int x, int y) {
 
         // 맵의 바깥인지를 검증
-        if (x < 0 || x >= width || y >= height) return false;
+        if (x < 0 || y < 0 || x >= width || y >= height) return false;
 
         // 맵의 안이라면 벽(문자 #)인지 아닌지를 검증
         return grid[y][x] != '#';

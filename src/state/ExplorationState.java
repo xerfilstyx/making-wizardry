@@ -10,10 +10,10 @@ import java.util.List;
 public class ExplorationState implements GameState {
 
     // 현재 방향 입력을 기다리는 중인지 기억하는 플래그
-    private boolean isAwaitingDirection = false;
+    // private boolean isAwaitingDirection = false;
 
     public void commandInformer() {
-        System.out.println("실행 가능 명령어: [MOVE] 이동, [MAP] 지도 보기, [REST] 휴식, [QUIT] 종료");
+        System.out.println("실행 가능 명령어: [W] 전진, [S] 후진, [A] 좌회전, [D] 우회전, [M] 지도, [R] 휴식, [F] 전투");
     }
 
     @Override
@@ -32,6 +32,7 @@ public class ExplorationState implements GameState {
         List<Character> partyMembers = context.getPlayerParty().getMembers();
         String input = command.toUpperCase().trim();
 
+        /*
         // 방향/조작 입력 대기 중일 때의 처리
         if (isAwaitingDirection) {
             handleDirectionInput(context, input);
@@ -62,10 +63,32 @@ public class ExplorationState implements GameState {
                     }
                 }
             }
+         */
 
-            default -> System.out.println("❌ 알 수 없는 탐험 명령어입니다. (MOVE, REST 중 입력)");
+            switch (input) {
 
-        }
+                case "W" -> handleDirectionInput(context, "W");
+                case "S" -> handleDirectionInput(context, "S");
+                case "A" -> handleDirectionInput(context, "A");
+                case "D" -> handleDirectionInput(context, "D");
+                case "M" -> {
+                    System.out.println("\n 현재 던전의 위치를 표시합니다.");
+                    context.getDungeonMap().printDungeonMap(context.getPlayerX(), context.getPlayerY());
+                    commandInformer();
+                }
+                case "R" -> {
+                    System.out.println("\n🏕️ 모닥불을 피우고 잠시 휴식을 취합니다... (체력과 기력 소폭 회복)");
+                    for (Character c : context.getPlayerParty().getMembers()) {
+                        if (c.isAlive()) {
+                            c.recoverStamina(15);
+                            c.heal(15);
+                        }
+                    }
+                }
+
+                default -> System.out.println("❌ 알 수 없는 탐험 명령어입니다.");
+
+            }
 
     }
 
