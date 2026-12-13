@@ -3,11 +3,14 @@ package character;
 import item.*;
 import exception.*;
 
+import java.util.List;
+
 public class Character {
 
     private final String name;
     private final Profession profession;
     private final Inventory inventory = new Inventory(10);
+    private final Equipment equipment = new Equipment();
 
     private int maxHp;
     private int currentHp;
@@ -16,9 +19,6 @@ public class Character {
     private boolean isAlive;
     private int maxStamina;
     private int currentStamina;
-
-    private Weapon equippedWeapon;
-    private Armor equippedArmor;
 
     public Character(String name, Profession profession,
                      int maxHp, int strength, int maxStamina, int speed) {
@@ -31,8 +31,6 @@ public class Character {
         this.isAlive = true;
         this.maxStamina = maxStamina;
         this.currentStamina = this.maxStamina;
-        this.equippedWeapon = null;         // 캐릭터 생성시에는 맨손
-        this.equippedArmor = null;          // 캐릭터 생성시에는 맨몸
     }
 
     // 캐릭터의 상태를 제어하는 메서드들
@@ -57,51 +55,48 @@ public class Character {
 
     }
 
-    // 무기 장착 메서드 구현
-    public void equipWeapon(Weapon weapon) {
+    // 기존 무기, 방어구 장착 메서드를 Equipment 컴포지션 도입으로 삭제 및 일원화
+    public Equippable equip(Equippable item) {
+
+        Item newItem = (Item) item;
+        Item oldItem = (Item) this.equipment.getEquipped(item.getSlotType());
 
         // 대상의 생존 여부 검사
         if (!this.isAlive) {
             throw new GameRuleException(
-                    ErrorCode.DEAD_ACTION, this.name + "은(는) 이미 쓰러져 있어 무기 [" + weapon.getName() + "] 장착을 할 수 없습니다!"
+                    ErrorCode.DEAD_ACTION, this.name + "은(는) 이미 쓰러져 있어 [" + newItem.getName() + "] 아이템을 장착할 수 없습니다!"
             );
         }
 
-        // 기존 무기 착용 여부에 따른 메시지 출력 처리
-        if (this.equippedWeapon != null) {
-            System.out.println(this.name + "은(는) 기존 무기 [" + this.equippedWeapon.getName() + "]을(를) 벗고 새로운 무기 [" + weapon.getName() + "]을(를) 장착했습니다.");
-
-            // 기존 장착 무기를 해제하면 이로 인한 기력 소모량, 데미지를 원래 값으로 원복하는 로직이 필요 -> 필드 값을 수정하지 않는 독립 변수로 처리
-            // this.staminaCost -= this.equippedWeapon.getStaminaCost();
-            // this.strength -= this.equippedWeapon.getBonusDamage();
+        // 기존 아이템 착용 여부에 따라 메시지 출력 처리
+        if (oldItem != null) {
+            System.out.println(this.name + "은(는) 기존 아이템 [" + oldItem.getName() + "]을(를) 벗고 새로운 아이템 [" + newItem.getName() + "]을(를) 장착했습니다.");
         } else {
-            System.out.println(this.name + "은(는) 새로운 무기 [" + weapon.getName() + "]을(를) 장착했습니다.");
+            System.out.println(this.name + "은(는) 새로운 아이템 [" + newItem.getName() + "]을(를) 장착했습니다.");
         }
 
-        // 대상의 새로운 무기 착용 및 기력 소모량, 피해량 계산 -> 피해량, 기력 소모량은 헬퍼 메서드로 처리
-        this.equippedWeapon = weapon;
+        // 대상의 새로운 아이템 착용
+        return this.equipment.equip(item);
 
     }
 
-    // 방어구 장착 메서드 구현
-    public void equipArmor(Armor armor) {
+    // 가방(인벤토리)에서 아이템을 꺼내서 장착하고, 기존 장비는 가방으로 되돌리는 메서드
+    public void equipFromInventory(Equippable item) {
 
-        // 대상의 생존 여부 검사
-        if (!this.isAlive) {
+        Item targetItem = (Item) item;
+
+        // 인벤토리에 없는 아이템을 꺼내려 한다면 예외 처리
+        if (!this.inventory.getItems().contains(targetItem)) {
             throw new GameRuleException(
-                    ErrorCode.DEAD_ACTION, this.name + "은(는) 이미 쓰러져 있어 방어구 [" + armor.getName() + "] 장착을 할 수 없습니다!"
+                    ErrorCode.ITEM_NOT_IN_INVENTORY
             );
         }
 
-        // 기존 방어구 착용 여부에 따른 메시지 출력 처리
-        if (this.equippedArmor != null) {
-            System.out.println(this.name + "은(는) 기존 방어구 [" + this.equippedArmor.getName() + "]을(를) 벗고 새로운 방어구 [" + armor.getName() + "]을(를) 장착했습니다.");
-        } else {
-            System.out.println(this.name + "은(는) 새로운 방어구 [" + armor.getName() + "]을(를) 장착했습니다.");
-        }
+        // 인벤토리 아이템 제거
+        this.inventory.removeItem(targetItem);
 
-        // 대상의 새로운 방어구 착용
-        this.equippedArmor = armor;
+        // 장비창에 해당 아이템을 장착하고, 벗겨낸 아이템을 받아서 인벤토리에 삽입(회수)
+        this.inventory.addItem((Item) this.equip(item));
 
     }
 
@@ -170,7 +165,6 @@ public class Character {
 
     public Profession getProfession() { return profession; }
     public Inventory getInventory() { return inventory; }
-    public Weapon getEquippedWeapon() { return equippedWeapon; }
-    public Armor getEquippedArmor() { return equippedArmor; }
+    public Equipment getEquipment() { return equipment; }
 
 }

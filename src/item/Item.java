@@ -18,4 +18,7 @@ public abstract class Item {
     public int getWeight() { return weight; }
     public int getGoldValue() { return goldValue; }
 
+    @Override
+    public String toString() { return name; }
+
 }

@@ -3,6 +3,7 @@ package combat;
 import character.Character;
 import event.*;
 import exception.*;
+import item.*;
 
 public class CombatEngine {
 
@@ -23,6 +24,8 @@ public class CombatEngine {
 
         int requiredStamina = getRequiredStamina(attacker);
         int totalAttackDamage = getTotalAttackPower(attacker);
+        Weapon equippedWeapon = attacker.getEquipment().getMainWeapon();
+        Armor equippedArmor = target.getEquipment().getBodyArmor();
 
         // 2. 기력 소모량 계산 및 검증
         if (attacker.getCurrentStamina() < requiredStamina) {
@@ -33,25 +36,25 @@ public class CombatEngine {
 
         // 3. 기력 차감 및 공격 출력
         attacker.consumeStamina(requiredStamina);
-        String weaponName = (attacker.getEquippedWeapon() != null)
-                ? attacker.getEquippedWeapon().getName() : "맨손";
+        String weaponName = (equippedWeapon != null)
+                ? equippedWeapon.getName() : "맨손";
         System.out.println(attacker.getName() + "이(가) [" + weaponName + "]으로 공격합니다! (공격력: " + totalAttackDamage + ", 기력: " + attacker.getCurrentStamina() + "/" + attacker.getMaxStamina() + ")");
 
         // 4. 속성 상성 및 방어력 감쇄 계산
-        ElementType attackElement = (attacker.getEquippedWeapon() != null)
-                ? attacker.getEquippedWeapon().getElementType() : ElementType.NORMAL;
+        ElementType attackElement = (equippedWeapon != null)
+                ? equippedWeapon.getElementType() : ElementType.NORMAL;
 
         // 피해량 계산식에 속성 상성을 반영
         double elementMultiplier;
 
         // 대상이 방어구를 입고 있는 경우와 아닌 경우를 나누어 판단
-        if (target.getEquippedArmor() != null) elementMultiplier = attackElement.getDamageMultiplier(target.getEquippedArmor().getElementType());
+        if (equippedArmor != null) elementMultiplier = attackElement.getDamageMultiplier(equippedArmor.getElementType());
         else elementMultiplier = attackElement.getDamageMultiplier(ElementType.NORMAL);
 
         // 대상이 방어구를 입고 있다면 피해량을 감소시킴
         int calculatedDamage = (int) (totalAttackDamage * elementMultiplier);
-        if (target.getEquippedArmor() != null) {
-            calculatedDamage -= target.getEquippedArmor().getDefenseValue();
+        if (equippedArmor != null) {
+            calculatedDamage -= equippedArmor.getDefenseValue();
             // 최종 피해량이 0 이하라면 최소 피해량을 1로 처리
             if (calculatedDamage <= 0) calculatedDamage = 1;
         }
@@ -73,14 +76,14 @@ public class CombatEngine {
     }
 
     public static int getTotalAttackPower(Character attacker) {
-        int bonusWeaponDamage = (attacker.getEquippedWeapon() != null)
-                ? attacker.getEquippedWeapon().getBonusDamage() : 0;
+        int bonusWeaponDamage = (attacker.getEquipment().getMainWeapon() != null)
+                ? attacker.getEquipment().getMainWeapon().getBonusDamage() : 0;
         return attacker.getStrength() + bonusWeaponDamage;
     }
 
     public static int getRequiredStamina(Character attacker) {
-        return (attacker.getEquippedWeapon() != null)
-                ? attacker.getEquippedWeapon().getStaminaCost() : 5;     // 맨손 무기의 경우 스태미너 5 소모
+        return (attacker.getEquipment().getMainWeapon() != null)
+                ? attacker.getEquipment().getMainWeapon().getStaminaCost() : 5;     // 맨손 무기의 경우 스태미너 5 소모
     }
 
 }

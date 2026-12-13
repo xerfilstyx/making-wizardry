@@ -6,6 +6,7 @@ public enum ErrorCode {
     INSUFFICIENT_STAMINA("기력이 부족합니다."),
     INVENTORY_FULL("저장 공간이 가득 찼습니다."),
     INVALID_TARGET("유효한 대상이 아닙니다."),
+    ITEM_NOT_IN_INVENTORY("아이템이 가방에 존재하지 않습니다."),
     DEAD_ACTION("사망한 상태에서는 행동할 수 없습니다.");
 
     private final String message;

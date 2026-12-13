@@ -11,8 +11,8 @@ public class MonsterFactory {
         );
 
         // 전용 장비 장착
-        if (type.getDefaultWeapon() != null) monster.equipWeapon(type.getDefaultWeapon());
-        if (type.getDefaultArmor() != null) monster.equipArmor(type.getDefaultArmor());
+        if (type.getDefaultWeapon() != null) monster.equip(type.getDefaultWeapon());
+        if (type.getDefaultArmor() != null) monster.equip(type.getDefaultArmor());
 
         // 생성된 몬스터 반환
         return monster;
