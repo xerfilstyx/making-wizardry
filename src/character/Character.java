@@ -59,7 +59,7 @@ public class Character {
     public Equippable equip(Equippable item) {
 
         Item newItem = (Item) item;
-        Item oldItem = (Item) this.equipment.getEquipped(item.getSlotType());
+        Item oldItem = (Item) this.equipment.getEquipped(item.getAllowedSlots().iterator().next());
 
         // 대상의 생존 여부 검사
         if (!this.isAlive) {

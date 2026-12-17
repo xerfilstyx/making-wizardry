@@ -14,7 +14,7 @@ public class Equipment {
 
     // 장비를 해당 슬롯에 장착하고, 만약 기존에 끼고 있던 장비가 있었다면 탈착 후 반환
     public Equippable equip(Equippable item) {
-        SlotType slot = item.getSlotType();
+        SlotType slot = item.getAllowedSlots().iterator().next();
         Equippable previous = slots.get(slot); // 기존 장비 확인 (없으면 null)
         slots.put(slot, item);                 // 새 장비 덮어쓰기
         return previous;                       // 기존 장비 돌려주기 (가방에 도로 넣어야 하므로!)
@@ -33,8 +33,8 @@ public class Equipment {
 
     // BODY 슬롯에 방어구가 있다면 Armor 반환
     public Armor getBodyArmor() {
-        return (this.getEquipped(SlotType.BODY) != null) ?
-                (Armor) this.getEquipped(SlotType.BODY) : null;
+        return (this.getEquipped(SlotType.TORSO) != null) ?
+                (Armor) this.getEquipped(SlotType.TORSO) : null;
     }
 
     // BODY 슬롯의 방어구 속성을 반환 (없으면 ElementType.NORMAL 반환)

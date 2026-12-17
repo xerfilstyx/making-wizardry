@@ -19,6 +19,8 @@ public abstract class Item {
     public int getGoldValue() { return goldValue; }
 
     @Override
-    public String toString() { return name; }
+    public String toString() {
+        return "[" + this.getName() + "] 무게: " + this.getWeight() + ", 가치: " + this.getGoldValue();
+    }
 
 }

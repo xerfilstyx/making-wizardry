@@ -14,22 +14,22 @@ public enum MonsterType {
     GOBLIN_WARRIOR("고블린 전사", Profession.FIGHTER,
             55, 14, 50, 7,
             new Weapon("나무 곤봉", 8, 8, ElementType.NORMAL),
-            new Armor("가죽 조끼", 3, ElementType.NORMAL)),
+            new Armor("가죽 조끼", ArmorMaterial.LEATHER, ArmorType.CHEST, 3, ElementType.NORMAL)),
 
     SKELETON_SOLDIER("해골 병사", Profession.FIGHTER,
             45, 16, 30, 9,
             new Weapon("고대의 검", 10, 10, ElementType.EARTH),
-            new Armor("낡은 뼈 갑옷", 5, ElementType.EARTH)),
+            new Armor("낡은 뼈 갑옷", ArmorMaterial.RAGGED, ArmorType.CHEST, 5, ElementType.EARTH)),
 
     SKELETON_MAGE("해골 마법사", Profession.MAGE,
             15, 10, 30, 15,
             new Weapon("냉기 가지", 15, 10, ElementType.ICE),
-            new Armor("냉기 로브", 1, ElementType.ICE)),
+            new Armor("냉기 로브", ArmorMaterial.CLOTH, ArmorType.CHEST, 1, ElementType.ICE)),
 
     EARTH_GOLEM("대지 골렘", Profession.FIGHTER,
             200, 5, 120, 3,
             null,
-            new Armor("대지 장벽", 8, ElementType.EARTH)),
+            new Armor("대지 장벽", ArmorMaterial.PLATE, ArmorType.CHEST, 8, ElementType.EARTH)),
 
     FIRE_IMP("화염 임프", Profession.MAGE,
             25, 8, 50, 16,
