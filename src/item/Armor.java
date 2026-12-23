@@ -19,6 +19,7 @@ public class Armor extends EquipmentItem {
         this.armorType = armorType;
         this.defenseValue = defenseValue;
         this.elementType = elementType;
+        this.addAllowedSlot(this.armorType.getTargetSlot());
     }
 
     public Armor(String name,

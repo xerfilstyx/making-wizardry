@@ -4,6 +4,7 @@ import character.Character;
 import character.Party;
 import combat.*;
 
+import java.util.List;
 import java.util.PriorityQueue;
 
 public class CombatState implements GameState {
@@ -38,11 +39,11 @@ public class CombatState implements GameState {
                 PriorityQueue<TurnEntry> turnQueue = new PriorityQueue<>();
 
                 for (Character p : playerParty.getMembers()) {
-                    if (p.isAlive()) turnQueue.add(new TurnEntry(p, p.getSpeed() + (int)(Math.random() * 6 + 1)));
+                    if (p.isAlive()) turnQueue.add(new TurnEntry(p, p.getEffectiveSpeed() + (int)(Math.random() * 6 + 1)));
                 }
 
                 for (Character m : monsterParty.getMembers()) {
-                    if (m.isAlive()) turnQueue.add(new TurnEntry(m, m.getSpeed() + (int)(Math.random() * 6 + 1)));
+                    if (m.isAlive()) turnQueue.add(new TurnEntry(m, m.getEffectiveSpeed() + (int)(Math.random() * 6 + 1)));
                 }
 
                 // 2. 턴 실행 루프
@@ -64,7 +65,7 @@ public class CombatState implements GameState {
 
                     try {
                         System.out.println("\n--- [제 [" + turn +"] 라운드] ---");
-                        AttackResult result = CombatEngine.executeAttack(attacker, target);
+                        List<AttackResult> results = CombatEngine.executeAttack(attacker, target);
                         turn++;
                     } catch (Exception e) {
                         System.out.println("⚠️ " + e.getMessage());

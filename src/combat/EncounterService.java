@@ -13,7 +13,8 @@ public class EncounterService {
         MonsterType[] pool = MonsterType.values();      // 전체 몬스터 설계도 풀
 
         // 던전 층수에 따라 무작위(1~3마리 + 층수, 최대 6마리) 적 스폰 카운트
-        int spawnCount = (int) Math.min(6, (Math.random() * (3 + floor)));
+        int maxSpawn = Math.min(6, 3 + floor);
+        int spawnCount = 1 + (int) (Math.random() * maxSpawn);
 
         for (int i = 0; i < spawnCount; i++) {
 
