@@ -26,8 +26,8 @@ public class Accessory extends EquipmentItem {
 
     private static int calculateGoldValue(AccessoryType accessoryType) {
         return switch (accessoryType) {
-            case AccessoryType.RING -> 150;
-            case AccessoryType.NECKLACE -> 200;
+            case RING -> 150;
+            case NECKLACE -> 200;
         };
     }
 

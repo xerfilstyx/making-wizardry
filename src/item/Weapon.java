@@ -40,7 +40,7 @@ public class Weapon extends EquipmentItem {
     }
 
     public Weapon(String name, int bonusDamage, int staminaCost, ElementType elementType) {
-        this(name, calculateWeight(WeaponCategory.SWORD, WeaponGrip.ONE_HANDED), calculateGoldValue(bonusDamage, ElementType.NORMAL),
+        this(name, calculateWeight(WeaponCategory.SWORD, WeaponGrip.ONE_HANDED), calculateGoldValue(bonusDamage, elementType),
                 WeaponCategory.SWORD, WeaponGrip.ONE_HANDED,
                 bonusDamage, staminaCost, elementType);     // 생성자 오버로딩을 통해 속성 미지정시 처리
     }

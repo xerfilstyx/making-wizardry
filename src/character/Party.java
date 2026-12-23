@@ -57,7 +57,7 @@ public class Party {
             String status = member.isAlive() ? "O" : "X";
             System.out.printf("[%s|%s] HP: (%d/%d), 기력: (%d/%d), 생존: (%s)\n",
                     member.getName(), member.getProfession().getDisplayName(),
-                    member.getCurrentHp(), member.getMaxHp(), member.getCurrentStamina(), member.getMaxStamina(), status);
+                    member.getCurrentHp(), member.getEffectiveMaxHp(), member.getCurrentStamina(), member.getEffectiveMaxStamina(), status);
         }
         System.out.println("================");
 
