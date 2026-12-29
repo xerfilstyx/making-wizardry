@@ -6,8 +6,9 @@ public class MonsterFactory {
 
         // 기본 캐릭터 객체 생성
         Character monster = new Character(
-                type.getName(), type.getProfession(),
-                type.getHp(), type.getStrength(), type.getStamina(), type.getSpeed()
+                type.getName(),
+                type.getRace(), type.getProfession(),
+                type.getHp(), 10, type.getStrength(), 10, type.getStamina(), type.getSpeed()
         );
 
         // 전용 장비 장착

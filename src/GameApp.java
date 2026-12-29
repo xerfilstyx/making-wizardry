@@ -1,309 +1,246 @@
 import character.Character;
 import character.*;
 import combat.*;
-import event.ConsoleLogListener;
-import event.EventBus;
+import event.*;
 import exception.*;
 import gui.DungeonWindow;
 import item.*;
 import state.*;
 
 import javax.swing.*;
-import java.util.Scanner;
+import java.util.*;
 
 public class GameApp {
 
-    // 컴뱃 엔진 리팩토링과 스태틱 메서드의 활용 + 복습 과제
+    // 도메인 확장을 통한 종족, 마나, 마법 시스템 구축 + 복습 과제
 
     /*
 
-    ### [2] 전략적 해법: "쌍수 무기(보조무기 추가 공격)를 어떻게 우아하게 설계할 것인가?"
+    ### [개념 설명] 도메인 확장의 핵심 설계 4가지
 
-    질문자님께서 고민하신 내용:
-    > *"CombatState에서 보조무기가 있으면 `executeAttack()`을 한 번 더 부르려니 인자도 추가해야 하고, 리턴값 `AttackResult`도 2개가 되어 어색하다. 좋은 전략적 접근이 있을까?"*
+    #### 1. 종족(`Race`) × 직업(`Profession`)의 2차원 시너지
+    위저드리 8의 캐릭터 개성은 종족과 직업의 조합에서 탄생합니다.
+    *   `Race` Enum 신설 (`HUMAN`, `ELF`, `DWARF`, `FELPURR`):
+        *   **인간(`HUMAN`):** 모든 능력치 균형 (`1.0배`)
+        *   **엘프(`ELF`):** 체력/힘은 약하지만 **마나(`1.3배`)와 지능(`1.3배`)**이 뛰어난 마법 명가
+        *   **드워프(`DWARF`):** 속도는 느리지만 **체력(`1.25배`)과 힘(`1.2배`)**이 막강한 강철의 전위
+        *   **펠푸르(`FELPURR`):** 위저드리 전통의 고양이 수인족! **속도(`1.35배`)**가 극도로 빠른 닌자/도적 최적화 종족
+    *   캐릭터 생성 시 **`기본값 × 종족 배율 × 직업 배율`**이 곱해지므로, 같은 전사라도 '드워프 전사'와 '엘프 전사'의 체급과 속도가 확연히 달라집니다!
 
-    #### 대원칙: `CombatState`는 공격자가 쌍수인지 방패인지 몰라야 합니다!
-    `CombatState`는 오직 **"이번 턴에 닌자가 고블린을 공격한다"(`CombatEngine.executeAttack(attacker, target)`)**고 명령만 내립니다.
-    그 공격이 1타로 끝날지, 닌자의 양손 단검에 의해 2연타로 터질지는 **전적으로 `CombatEngine` 내부의 몫**입니다.
+    #### 2. `Set` 자료구조의 실전 복습: 마법책(`EnumSet<Spell>`)
+    3단계에서 다루었던 **`Set`(중복 불허 집합)**을 캐릭터의 마법책(`spellbook`)에 투입합니다.
+    *   `private final Set<Spell> spellbook = EnumSet.noneOf(Spell.class);`
+    *   똑같은 '파이어볼' 마법 스크롤을 두 번 배우더라도 `Set`의 성질 덕분에 중복 저장되지 않습니다.
+    *   시전 시 `spellbook.contains(spell)`로 **배우지 않은 마법 시전(`SPELL_NOT_LEARNED`)**을 $O(1)$ 속도로 차단합니다.
 
-    #### 질문자님이 이미 만들어 두신 기적의 퍼즐!
-    자신이 작성하신 `CombatEngine.java`의 헬퍼 메서드들을 다시 한번 쳐다보십시오:
-    *   `calculateConsumedStamina(Character attacker, Weapon weapon)`
-    *   `calculateTotalAttackPower(Character attacker, Weapon weapon)`
-    *   `calculateElementMultiplier(Character target, Weapon weapon)`
+    #### 3. 단일 vs 광역(AoE) vs 치유: `SpellTargetType`
+    마법이 물리 공격과 차별화되는 가장 큰 매력은 **적 파티 전체를 한꺼번에 불태우는 광역 마법(AoE)**입니다!
+    *   `SpellTargetType` Enum:
+        *   `SINGLE_ENEMY` (적 1명 타격: `FIRE_BOLT`, `ICE_LANCE`)
+        *   `ALL_ENEMIES` (적 파티 전원 타격: **`FIREBALL`!**)
+        *   `SINGLE_ALLY` (아군 1명 치유: `HEAL_WOUNDS`)
+    *   **마법의 물리 장갑 관통:** 쇠 갑옷(`PLATE`/`CHAIN`)은 칼날은 잘 막지만 뜨거운 불길(`FIREBALL`)까지 다 막아주지는 못합니다! 따라서 마법 피해 계산 시에는 방어구의 물리 방어력을 일부만(예: `1/3`만) 감쇄 적용하여, 떡장갑 스켈레톤을 상대로 마법사가 활약할 수 있는 전략적 이유를 만들어 줍니다!
 
-    **보이시나요?** 질문자님께서는 이미 이 3개의 메서드 모두에 **`Weapon weapon`을 인자로 따로 받도록 완벽하게 분리**해 두셨습니다! (아마 본능적으로 이렇게 짜두신 것 같습니다!)
+    #### 4. 기존 코드를 1줄도 깨뜨리지 않는 '생성자 하위 호환성'
+    현재 프로젝트에는 `MonsterType`과 `IntegrationTest`, `GameApp` 등에서 기존 6개 인자 생성자(`new Character(이름, hp, str, stam, speed, 직업)`)를 호출하는 곳이 많습니다.
+    *   기존 6개 인자 생성자를 지우지 않고, 내부에서 **`this(name, maxHp, 50, strength, 10, maxStamina, speed, Race.HUMAN, profession);`** 형태로 새 정식 생성자(9개 인자)에 위임합니다!
+    *   `Race.HUMAN`의 배율이 모두 `1.0`이고, 기존 `FIGHTER/ROGUE/MAGE`의 체력·힘·속도 배율만 유지하면, **기존 `IntegrationTest`의 모든 기대값이 단 1도 변하지 않고 그대로 통과**됩니다!
 
-    따라서 `CombatEngine` 내부에 **"단일 타격(1회 휘두르기)"을 전담하는 `private` 헬퍼 메서드** 하나만 딱 뽑아내면, 쌍수 무기 2연타가 마법처럼 깔끔해집니다:
+    ---
+
+    ### [설계 참고 가이드] `Spell.java` 구조 예시
 
     ```java
-    // [CombatEngine.java 내부 전략적 리팩토링]
+    package combat;
 
-    // 1. 외부(CombatState)가 부르는 공개 창구: 시그니처 변경 없음!
-    public static List<AttackResult> executeAttack(Character attacker, Character target) {
-        if (!attacker.isAlive()) {
-            throw new GameRuleException(ErrorCode.DEAD_ACTION, attacker.getName() + " 은(는) 사망한 상태입니다.");
-        }
-        if (!target.isAlive()) {
-            throw new GameRuleException(ErrorCode.DEAD_ACTION, "이미 쓰러진 대상을 공격할 수 없습니다.");
-        }
+    public enum Spell {
+        FIRE_BOLT("화염 탄환", 8, 20, ElementType.FIRE, SpellTargetType.SINGLE_ENEMY),
+        FIREBALL("파이어볼", 22, 24, ElementType.FIRE, SpellTargetType.ALL_ENEMIES),
+        ICE_LANCE("얼음 창", 12, 28, ElementType.WATER, SpellTargetType.SINGLE_ENEMY),
+        HEAL_WOUNDS("상처 치유", 10, 30, ElementType.NORMAL, SpellTargetType.SINGLE_ALLY);
 
-        List<AttackResult> results = new ArrayList<>();
+        private final String displayName;
+        private final int mpCost;
+        private final int basePower;
+        private final ElementType element;
+        private final SpellTargetType targetType;
 
-        // [1타: 주무기 공격 (맨손 포함)] - 100% 위력
-        Weapon mainWeapon = attacker.getEquipment().getMainWeapon();
-        results.add(performSingleStrike(attacker, target, mainWeapon, 1.0));
-
-        // [2타: 보조무기 추가 공격 (쌍수 무기일 때만!)]
-        Weapon offWeapon = attacker.getEquipment().getOffHandWeapon();
-
-        // [중요한 현실 예외 2가지 방어!]
-        // 1) 1타를 맞고 타겟이 이미 죽었다면 시체를 때리지 않음 (target.isAlive())
-        // 2) 주무기는 쳤는데 보조무기 휘두를 기력이 모자라면, 턴 전체를 에러로 취소하지 않고 2타만 조용히 생략!
-        if (offWeapon != null && target.isAlive() && attacker.getCurrentStamina() >= offWeapon.getStaminaCost()) {
-            // 정통 RPG 룰: 보조무기(왼손)는 보통 위력이 60% 정도만 발휘됨!
-            results.add(performSingleStrike(attacker, target, offWeapon, 0.6));
-        }
-
-        return results;
-    }
-
-    // 2. 한 번의 칼질을 수행하고 이벤트를 쏘는 내부 전담 일꾼!
-    private static AttackResult performSingleStrike(Character attacker, Character target, Weapon weapon, double damageScale) {
-        calculateConsumedStamina(attacker, weapon);
-        int totalAttackPower = (int) (calculateTotalAttackPower(attacker, weapon) * damageScale);
-        double elementMultiplier = calculateElementMultiplier(target, weapon);
-        int finalDamage = calculateFinalDamage(target, totalAttackPower, elementMultiplier);
-
-        target.applyDamage(finalDamage);
-
-        AttackResult result = new AttackResult(attacker.getName(), target.getName(), finalDamage, elementMultiplier, !target.isAlive());
-
-        // 타격할 때마다 이벤트 버스에 방송! (1타면 1번, 2타면 2번 로그가 알아서 찍힘!)
-        EventBus.publish(new AttackEvent(
-                result.attackerName(), result.targetName(), result.damage(),
-                result.hasElementalAdvantage(), result.isTargetKilled()
-        ));
-
-        return result;
+        // 생성자 및 게터...
     }
     ```
-    ### 이 설계가 완벽한 3가지 이유 (질문자님의 모든 고민 해결!)
 
-    1. **`CombatState` 코드는 단 한 글자도 바꿀 필요가 없습니다.**
-       `CombatState`는 그저 `CombatEngine.executeAttack(attacker, target);` 한 줄만 부를 뿐, 공격자가 쌍수든 양손검이든 신경 쓰지 않습니다.
-    2. **예외 상황의 우아한 통제 (시체 난타 방지 & 기력 부족 처리):**
-       * 1타(주무기)에 적이 죽었으면 `target.isAlive()`가 거짓이 되어 보조무기 2타가 나가지 않습니다.
-       * 1타는 때렸는데 2타를 칠 기력이 부족할 때 예외(`throw`)를 던져버리면 *1타까지 취소된 것처럼 보일 수 있으므로*, `if (currentStamina >= cost)`로 안전하게 2타만 스킵합니다! (만약 1타부터 기력이 없으면 당연히 예외가 던져집니다.)
-    3. **`AttackResult` 중복/리턴값 문제의 자연스러운 해소:**
-       * 반환 타입을 `List<AttackResult>`로 바꾸면(또는 지난번 논의처럼 `EventBus`에 맡기고 `void`로 두면) 한 번의 `executeAttack`에서 1타든 2타든(심지어 나중에 3연타 스킬이 나와도!) 몇 번의 타격 결과라도 모순 없이 깔끔하게 담아낼 수 있습니다.
-       * 그리고 `performSingleStrike` 안에서 타격마다 `EventBus.publish(new AttackEvent(...))`를 쏘기 때문에, 콘솔 창에는 1타 로그와 2타 로그가 순서대로 멋지게 찍혀 나옵니다!
-
-    지금까지 우리가 수정하고 확장한 **10칸 장비창(`Equipment`), 가방 트랜잭션(`Inventory`), 다중 스탯(`StatType`), 양손/쌍수 충돌 규칙, 그리고 `CombatEngine` 연동**이 단 하나의 오차도 없이 돌아가는지 샅샅이 검증할 수 있는 **7대 종합 테스트 시나리오(`IntegrationTest.java`)**를 작성했습니다!
-
-    기존 `GameApp.java`의 스윙 윈도우 코드를 건드리지 않고 편하게 콘솔에서 결과만 딱 확인하실 수 있도록, `src/IntegrationTest.java` 파일을 하나 새로 만들어 아래 코드를 그대로 붙여넣고 실행해 보세요.
-
+    > #### [과제 요구사항]
+    >
+    > **1. 기존 Enum 확장 (`StatType`, `ErrorCode`, `Profession`):**
+    > * **`StatType.java`:** `MAX_MP("최대 마나")`, `INTELLIGENCE("지능")` 추가.
+    > * **`ErrorCode.java`:** `INSUFFICIENT_MANA("마나가 부족합니다.")`, `SPELL_NOT_LEARNED("습득하지 않은 마법입니다.")`, `INVALID_SPELL_TARGET("잘못된 마법 대상입니다.")` 추가.
+    > * **`Profession.java`:** `mpMultiplier`, `intMultiplier` 필드를 추가하고 **`PRIEST("사제")`** 직업을 신설하세요!
+    >   * *(기존 `FIGHTER`, `ROGUE`, `MAGE`의 `hp/str/spd` 배율은 기존 테스트 호환을 위해 그대로 유지해 주세요!)*
+    >   * 권장 배율:
+    >     * `FIGHTER`: hp 1.3, mp 0.5, str 1.2, int 0.6, spd 0.8
+    >     * `ROGUE`: hp 0.9, mp 0.8, str 0.9, int 0.9, spd 1.5
+    >     * `MAGE`: hp 0.7, mp 1.6, str 0.6, int 1.5, spd 1.0
+    >     * `PRIEST`: hp 1.0, mp 1.4, str 0.8, int 1.3, spd 0.9
+    >
+    > **2. `src/character/Race.java` (Enum) 신규 작성:**
+    > * `HUMAN` (모두 1.0)
+    > * `ELF` (hp 0.9, mp 1.3, str 0.85, int 1.3, spd 1.1)
+    > * `DWARF` (hp 1.25, mp 0.8, str 1.2, int 0.9, spd 0.8)
+    > * `FELPURR` (hp 0.9, mp 1.1, str 0.95, int 1.1, spd 1.35)
+    >
+    > **3. `src/combat/SpellTargetType.java` & `src/combat/Spell.java` 신규 작성:**
+    > * `SpellTargetType`: `SINGLE_ENEMY`, `ALL_ENEMIES`, `SINGLE_ALLY`
+    > * `Spell`: 위의 4가지 마법 정의 (`toString()`으로 한글 이름 반환해 주면 보기 좋습니다!).
+    >
+    > **4. `Character.java` 확장 (하위 호환성 유지):**
+    > * 필드 추가: `private final Race race;`, `private int maxMp;`, `private int currentMp;`, `private int intelligence;`, `private final Set<Spell> spellbook = EnumSet.noneOf(Spell.class);`
+    > * **정식 생성자 (9개 인자):** `(name, maxHp, maxMp, strength, intelligence, maxStamina, speed, race, profession)` ➔ 각각 `race`와 `profession`의 배율을 모두 곱해서 초기화!
+    > * **기존 호환 생성자 (6개 인자):** `this(name, maxHp, 50, strength, 10, maxStamina, speed, Race.HUMAN, profession);`로 위임!
+    > * 메서드 추가:
+    >   * `learnSpell(Spell spell)`: `spellbook.add(spell);`
+    >   * `knowsSpell(Spell spell)`: `return spellbook.contains(spell);`
+    >   * `getSpellbook()`: `Collections.unmodifiableSet(spellbook)`
+    >   * `consumeMp(int usedMp)` / `recoverMp(int amount)` (유효 최대 마나 `getEffectiveMaxMp()` 상한 적용!)
+    >   * `getEffectiveMaxMp()` / `getEffectiveIntelligence()` (`StatType.MAX_MP`, `StatType.INTELLIGENCE` 보너스 합산!)
+    >
+    > **5. `CombatEngine.java`에 마법 시전 로직 추가:**
+    > * **`castOffensiveSpell(Character caster, Spell spell, Party enemyParty, Character singleTarget)`:**
+    >   * 시전자 생존 체크, `spell.getTargetType() == SINGLE_ALLY`면 `INVALID_SPELL_TARGET` 예외, 미습득 시 `SPELL_NOT_LEARNED` 예외, 마나 부족 시 `INSUFFICIENT_MANA` 예외 후 마나 차감.
+    >   * 마법 위력 계산: `int magicPower = spell.getBasePower() + (int) (caster.getEffectiveIntelligence() * 1.5);`
+    >   * `ALL_ENEMIES`인 경우: `enemyParty`의 **살아있는 모든 적**을 순회하며 각각 속성 배율(`spell.getElement().getDamageMultiplier(...)`) 적용 후, 물리 방어력의 `1/3`만 차감(`Math.max(1, calculated - defense / 3)`)하여 피해 적용 및 `EventBus.publish(new AttackEvent(...))` 발행!
+    >   * `SINGLE_ENEMY`인 경우: `singleTarget`에게만 동일하게 적용 (단일 타겟 사망/null 체크 포함).
+    > * **`castHealingSpell(Character caster, Spell spell, Character target)`:**
+    >   * 생존 체크, `spell.getTargetType() != SINGLE_ALLY`면 `INVALID_SPELL_TARGET`, 미습득/마나 체크 후 마나 차감.
+    >   * 회복량: `spell.getBasePower() + caster.getEffectiveIntelligence()`를 계산해 `target.heal(...)` 호출!
+    >
+    > **6. 검증 테스트 (`MagicTest.java` 임시 `main`):**
+    > * **`엘프 마법사`**, **`드워프 전사`**, **`드워프 사제`**, **`펠푸르 도적`**을 생성해 종족×직업 스탯 차이를 확인하고, 지능 반지/마력 지팡이를 착용해 `getEffectiveIntelligence()` / `getEffectiveMaxMp()`가 오르는지 확인하세요.
+    > * 엘프 마법사에게 `FIREBALL`을 2번 배우게(`learnSpell`) 한 뒤 마법책 크기(`spellbook.size()`)가 `1`인지 확인하세요.
+    > * 스켈레톤 병사 3마리(`MonsterType.SKELETON_SOLDIER` x 3)로 적 파티를 구성하고, 엘프 마법사가 **`FIREBALL` 한 방으로 3마리 모두에게 1.5배 화염 광역 데미지**를 입히는 장면을 확인하세요!
+    > * 드워프 사제가 다친 드워프 전사에게 `HEAL_WOUNDS`를 시전해 회복시키며, 미습득 마법 및 마나 고갈 예외가 정상 작동하는지도 검증하세요!
 
     */
 
     public static void main(String[] args) {
 
-        // 복습 과제: 컴뱃 엔진 리팩토링과 스태틱 메서드의 활용
+        // 복습 과제: 도메인 확장을 통한 종족, 마나, 마법 시스템 구축
 
         EventBus.register(new ConsoleLogListener());
 
         System.out.println("==========================================================");
-        System.out.println("     ★ 10칸 장비창 & 인벤토리 & 전투엔진 종합 검증 테스트 ★     ");
+        System.out.println("       ★ 종족(Race) × 직업(Profession) & 마법 시스템 검증 ★       ");
         System.out.println("==========================================================\n");
 
         // ------------------------------------------------------------------
-        // [테스트 1] 다중 스탯 옵션 합산 & getTotalDefense() 버그 수정 확인
+        // [케이스 1] 종족 × 직업 2차원 스탯 배율 & 지능/마나 장비 보너스 검증
         // ------------------------------------------------------------------
-        System.out.println("▶ [케이스 1] 부위별 방어구 + 다중 스탯 보너스 + 유효 스탯 검증");
-        // 전사 기본: HP 100(x1.3=130), 힘 20(x1.2=24), 기력 100, 속도 10(x0.8=8)
-        Character hero = new Character("아더왕", Profession.FIGHTER, 100, 20, 100, 10);
+        System.out.println("▶ [케이스 1] 종족 × 직업 스탯 차이 및 마법 장비 보너스 확인");
+        // 동일한 기본 스탯(HP 100, MP 100, 기력 80, 힘 15, 지능 20, 속도 10)으로 4개 조합 생성!
+        Character elfMage = new Character("실바나(엘프 마법사)", Race.ELF, Profession.MAGE, 100, 100, 80, 15, 20, 10);
+        Character dwarfFighter = new Character("무라딘(드워프 전사)", Race.DWARF, Profession.FIGHTER, 100, 100, 80, 15, 20, 10);
+        Character dwarfPriest = new Character("티란데(드워프 사제)", Race.DWARF, Profession.PRIEST, 100, 100, 80, 15, 20, 10);
+        Character felpurrRogue = new Character("루나(펠푸르 도적)", Race.FELPURR, Profession.ROGUE, 100, 100, 80, 15, 20, 10);
 
-        EquipmentItem helm = new Armor("판금 투구", ArmorMaterial.PLATE, ArmorType.HELMET, 5, ElementType.NORMAL);
-        EquipmentItem chest = new Armor("생명의 판금 갑주", ArmorMaterial.PLATE, ArmorType.CHEST, 12, ElementType.NORMAL)
-                .addItemModifier(StatType.MAX_HP, 30);
-        EquipmentItem boots = new Armor("신속의 가죽 장화", ArmorMaterial.LEATHER, ArmorType.BOOTS, 2, ElementType.NORMAL)
-                .addItemModifier(StatType.SPEED, 4);
-        EquipmentItem defRing = new Accessory("수호의 반지", AccessoryType.RING)
-                .addItemModifier(StatType.DEFENSE, 3); // 방어구 외 액세서리에 붙은 DEFENSE 옵션!
+        printSummary(elfMage);      // MP: 100*1.3*1.6=208, INT: 20*1.3*1.5=39
+        printSummary(dwarfFighter); // HP: 100*1.25*1.3=162, STR: 15*1.2*1.2=21
+        printSummary(dwarfPriest);  // HP: 100*1.25*1.0=125, MP: 100*0.8*1.4=112
+        printSummary(felpurrRogue); // SPD: 10*1.35*1.5=20 (초고속!)
 
-        hero.getInventory().addItem(helm);
-        hero.getInventory().addItem(chest);
-        hero.getInventory().addItem(boots);
-        hero.getInventory().addItem(defRing);
+        // 엘프 마법사에게 지능/마나 보너스가 붙은 지팡이와 반지 장착
+        EquipmentItem arcaneStaff = new Weapon("현자의 지팡이", WeaponCategory.STAFF, WeaponGrip.TWO_HANDED, 5, 6, ElementType.NORMAL)
+                .addItemModifier(StatType.INTELLIGENCE, 10)
+                .addItemModifier(StatType.MAX_MP, 40);
+        EquipmentItem wiseRing = new Accessory("지혜의 반지", AccessoryType.RING)
+                .addItemModifier(StatType.INTELLIGENCE, 6);
 
-        hero.equipFromInventory(helm);
-        hero.equipFromInventory(chest);
-        hero.equipFromInventory(boots);
-        hero.equipFromInventory(defRing);
-
-        System.out.println("기본 HP: " + hero.getMaxHp() + " -> 유효 최대 HP: " + hero.getEffectiveMaxHp() + " (기대값: 160)");
-        System.out.println("기본 속도: " + hero.getSpeed() + " -> 유효 속도: " + hero.getEffectiveSpeed() + " (기대값: 12)");
-        // 투구(5) + 갑주(12) + 장화(2) + 수호의반지(3) = 22 (만약 for문 버그가 남아있으면 22가 아니라 31이 나옴!)
-        System.out.println("총 합산 방어력: " + hero.getEquipment().getTotalDefense() + " (기대값: 22)");
-        System.out.println("장착 후 남은 가방 아이템 수: " + hero.getInventory().getItems().size() + " (기대값: 0)");
+        elfMage.equip(arcaneStaff);
+        elfMage.equip(wiseRing);
+        System.out.println("장비 착용 후 엘프 마법사 -> 유효 지능: " + elfMage.getEffectiveIntelligence()
+                + ", 유효 최대 마나: " + elfMage.getEffectiveMaxMp());
         System.out.println();
 
 
         // ------------------------------------------------------------------
-        // [테스트 2] 반지 1/2 자동 슬롯 배정 및 기존 반지 가방 복귀 검증
+        // [케이스 2] EnumSet 마법책 중복 방지 & Spell 설명 출력
         // ------------------------------------------------------------------
-        System.out.println("▶ [케이스 2] 반지 자동 빈 슬롯 탐색(RING_1 -> RING_2 -> 교체)");
-        EquipmentItem strRing = new Accessory("거인의 반지", AccessoryType.RING)
-                .addItemModifier(StatType.STRENGTH, 5);
-        EquipmentItem stamRing = new Accessory("활력의 반지", AccessoryType.RING)
-                .addItemModifier(StatType.MAX_STAMINA, 20);
+        System.out.println("▶ [케이스 2] 마법책 중복 습득 방지(Set) 및 주문 도감 확인");
+        elfMage.learnSpell(Spell.FIREBALL);
+        elfMage.learnSpell(Spell.FIREBALL); // 실수로 같은 스크롤을 두 번 배움!
+        elfMage.learnSpell(Spell.FIRE_BOLT);
 
-        hero.getInventory().addItem(strRing);
-        hero.getInventory().addItem(stamRing);
-
-        // 현재 RING_1에는 defRing이 차 있으므로, strRing은 자동으로 RING_2에 들어가야 함!
-        hero.equipFromInventory(strRing);
-        System.out.println("RING_1: " + ((Item) hero.getEquipment().getEquipped(SlotType.RING_1)).getName());
-        System.out.println("RING_2: " + ((Item) hero.getEquipment().getEquipped(SlotType.RING_2)).getName());
-
-        // 양쪽 반지가 다 찬 상태에서 stamRing을 끼우면? -> 첫 번째 슬롯(RING_1)의 수호의 반지가 가방으로 돌아와야 함!
-        hero.equipFromInventory(stamRing);
-        System.out.println("교체 후 RING_1: " + ((Item) hero.getEquipment().getEquipped(SlotType.RING_1)).getName());
-        System.out.println("유효 힘: " + hero.getEffectiveStrength() + " (기대값: 29), 유효 기력: " + hero.getEffectiveMaxStamina() + " (기대값: 120)");
-        System.out.println("가방 복귀 확인 (수호의 반지 있어야 함): " + hero.getInventory().getItems());
+        System.out.println("엘프 마법사 마법책 수: " + elfMage.getSpellbook().size() + " (기대값: 2)");
+        System.out.println("주문 정보: " + Spell.FIREBALL);
         System.out.println();
 
 
         // ------------------------------------------------------------------
-        // [테스트 3] 양손 무기 vs 한손 검 + 방패 (2-for-1 동시 해제 및 역해제)
+        // [케이스 3] 광역 파이어볼(ALL_ENEMIES) 시전 및 마나 1회 차감 검증!
         // ------------------------------------------------------------------
-        System.out.println("▶ [케이스 3] 양손 무기 장착 시 주무기+방패 동시 해제 & 역방향 해제");
-        EquipmentItem sword = new Weapon("강철 장검", WeaponCategory.SWORD, WeaponGrip.ONE_HANDED, 12, 8, ElementType.NORMAL);
-        EquipmentItem shield = new Armor("기사 방패", ArmorMaterial.PLATE, ArmorType.SHIELD, 8, ElementType.NORMAL);
-        EquipmentItem twoHandAxe = new Weapon("화염 대도끼", WeaponCategory.AXE, WeaponGrip.TWO_HANDED, 25, 15, ElementType.FIRE)
-                .addItemModifier(StatType.BONUS_DAMAGE, 5);
+        System.out.println("▶ [케이스 3] 스켈레톤 3마리 상대 광역 파이어볼 (1.5배 상성 & 마나 1회만 차감 확인)");
+        Party skeletonSquad = new Party();
+        skeletonSquad.addMember(MonsterFactory.create(MonsterType.SKELETON_SOLDIER));
+        skeletonSquad.addMember(MonsterFactory.create(MonsterType.SKELETON_SOLDIER));
+        skeletonSquad.addMember(MonsterFactory.create(MonsterType.SKELETON_SOLDIER));
 
-        hero.getInventory().addItem(sword);
-        hero.getInventory().addItem(shield);
-        hero.getInventory().addItem(twoHandAxe);
+        int mpBeforeFireball = elfMage.getCurrentMp();
+        List<AttackResult> results = CombatEngine.castOffensiveSpell(elfMage, null, Spell.FIREBALL,skeletonSquad);
 
-        hero.equipFromInventory(sword);  // MAIN_HAND 장착
-        hero.equipFromInventory(shield); // OFF_HAND 장착
-        System.out.println("[한손+방패 상태] 총 방어력: " + hero.getEquipment().getTotalDefense() + " (방패+8 포함 27이어야 함)");
-
-        // 양손 도끼 장착 시도! -> 검과 방패가 동시에 벗겨져 가방으로 가야 함
-        hero.equipFromInventory(twoHandAxe);
-        System.out.println("[양손 도끼 장착 후] 주무기: " + hero.getEquipment().getMainWeapon().getName()
-                + ", 보조무기: " + hero.getEquipment().getEquipped(SlotType.OFF_HAND) + " (기대값: null)");
-        System.out.println("[양손 도끼 장착 후] 가방 개수: " + hero.getInventory().getItems().size() + " (검, 방패, 수호반지 = 3개)");
-
-        // 반대로, 양손 도끼 상태에서 다시 방패를 끼면? -> 양손 도끼가 벗겨져야 함!
-        hero.equipFromInventory(shield);
-        System.out.println("[방패 재장착 후] 주무기: " + hero.getEquipment().getMainWeapon() + " (기대값: null), 보조무기: "
-                + ((Item) hero.getEquipment().getEquipped(SlotType.OFF_HAND)).getName());
-
-        // 테스트 4를 위해 다시 한손 검도 마저 장착
-        hero.equipFromInventory(sword);
+        System.out.println("파이어볼 피격 대상 수: " + results.size() + "마리 (기대값: 3)");
+        System.out.println("마나 변화: " + mpBeforeFireball + " -> " + elfMage.getCurrentMp()
+                + " (정확히 22만 깎여야 성공! 66이 깎이면 버그!)");
         System.out.println();
 
 
         // ------------------------------------------------------------------
-        // [테스트 4] 10/10 꽉 찬 가방에서의 원자적 트랜잭션(증발 방지) 검증
+        // [케이스 4] 사제의 치유 마법(HEAL_WOUNDS) 검증
         // ------------------------------------------------------------------
-        System.out.println("▶ [케이스 4] 10/10 만석 가방에서 2-for-1 스왑 차단 및 1-for-1 스왑 성공 검증");
-        // 현재 가방에는 [수호반지, 화염대도끼] 2개가 있고, 손에는 [강철장검, 기사방패]가 들려 있음.
-        // 물약 7개 + 여분의 천 갑옷 1개를 넣어 정확히 10/10칸을 채움!
-        for (int i = 1; i <= 7; i++) {
-            hero.getInventory().addItem(new HealingPotion("물약" + i, 1, 20, 20));
-        }
-        EquipmentItem spareArmor = new Armor("여분의 사슬 갑주", ArmorMaterial.CHAIN, ArmorType.CHEST, 8, ElementType.NORMAL);
-        hero.getInventory().addItem(spareArmor);
+        System.out.println("▶ [케이스 4] 사제의 치유 마법 시전");
+        dwarfPriest.learnSpell(Spell.HEAL_WOUNDS);
+        dwarfFighter.applyDamage(70);
+        System.out.println("치료 전 드워프 전사 HP: " + dwarfFighter.getCurrentHp() + "/" + dwarfFighter.getEffectiveMaxHp());
 
-        System.out.println("현재 가방 상태: " + hero.getInventory().getItems().size() + "/" + hero.getInventory().getCapacity());
+        Party heroParty = new Party();
+        heroParty.addMember(dwarfFighter);
+        heroParty.addMember(dwarfPriest);
 
-        // 4-A: 10/10 가방에서 검+방패(2개)를 벗고 화염대도끼(1개)를 끼우려 시도 -> 용량 부족으로 실패해야 함!
+        CombatEngine.castHealingSpell(dwarfPriest, dwarfFighter, Spell.HEAL_WOUNDS, heroParty);
+        System.out.println();
+
+
+        // ------------------------------------------------------------------
+        // [케이스 5] 마법 관련 3대 예외(미습득, 잘못된 대상, 마나 고갈) 검증
+        // ------------------------------------------------------------------
+        System.out.println("▶ [케이스 5] 마법 예외 안전망 3종 검증");
+
+        // 5-A: 배우지 않은 ICE_LANCE 시전
+        Character targetGoblin = MonsterFactory.create(MonsterType.GOBLIN_WARRIOR);
         try {
-            hero.equipFromInventory(twoHandAxe);
-            System.out.println("❌ 버그: 만석 가방에서 2-for-1 장착이 허용되어 버렸습니다!");
+            CombatEngine.castOffensiveSpell(elfMage, targetGoblin, Spell.ICE_LANCE, null);
         } catch (GameRuleException e) {
-            System.out.println("✔ 4-A 방어 성공 (" + e.getErrorCode() + "): " + e.getMessage());
-            System.out.println("  -> 아이템 증발 여부 확인: 주무기=" + hero.getEquipment().getMainWeapon().getName()
-                    + ", 보조무기=" + ((Item) hero.getEquipment().getEquipped(SlotType.OFF_HAND)).getName()
-                    + ", 가방개수=" + hero.getInventory().getItems().size() + "/10");
+            System.out.println("✔ 5-A 미습득 마법 차단: " + e.getMessage() + " (" + e.getErrorCode() + ")");
         }
 
-        // 4-B: 10/10 가방에서 갑주 <-> 여분의 사슬 갑주 (1-for-1 교체) -> 성공해야 정상!
-        hero.equipFromInventory(spareArmor);
-        System.out.println("✔ 4-B 성공: 10/10 만석 가방에서도 1-for-1 장비 교체는 정상 동작! (현재 갑주: "
-                + ((Item) hero.getEquipment().getEquipped(SlotType.TORSO)).getName() + ", 가방개수: "
-                + hero.getInventory().getItems().size() + "/10)");
-        System.out.println();
-
-
-        // ------------------------------------------------------------------
-        // [테스트 5] 잘못된 슬롯 & 가방 미보유 예외 검증
-        // ------------------------------------------------------------------
-        System.out.println("▶ [케이스 5] 잘못된 슬롯(신발->머리) & 가방 미보유 아이템 장착 예외 검증");
+        // 5-B: 공격 마법 메서드로 치유 마법(HEAL_WOUNDS) 시전 시도
         try {
-            hero.getEquipment().equip(boots, SlotType.HEAD);
+            elfMage.learnSpell(Spell.HEAL_WOUNDS);
+            CombatEngine.castOffensiveSpell(elfMage, targetGoblin, Spell.HEAL_WOUNDS, null);
         } catch (GameRuleException e) {
-            System.out.println("✔ 잘못된 슬롯 차단: " + e.getMessage() + " (" + e.getErrorCode() + ")");
+            System.out.println("✔ 5-B 잘못된 대상 차단: " + e.getMessage() + " (" + e.getErrorCode() + ")");
         }
 
-        EquipmentItem unownedSword = new Weapon("남의 검", 10, 5);
+        // 5-C: 사제의 마나를 바닥낸 뒤 치유 마법 시전 시도
         try {
-            hero.equipFromInventory(unownedSword);
+            while (true) {
+                CombatEngine.castHealingSpell(dwarfPriest, dwarfFighter, Spell.HEAL_WOUNDS, heroParty);
+            }
         } catch (GameRuleException e) {
-            System.out.println("✔ 가방 미보유 차단: " + e.getMessage() + " (" + e.getErrorCode() + ")");
+            System.out.println("✔ 5-C 마나 고갈 차단: " + e.getMessage() + " (" + e.getErrorCode() + ", 잔여 MP: " + dwarfPriest.getCurrentMp() + ")");
         }
-        System.out.println();
+    }
 
-
-        // ------------------------------------------------------------------
-        // [테스트 6] 몬스터 팩토리 + 전투 엔진 합산 + 확장된 최대 체력 회복 검증
-        // ------------------------------------------------------------------
-        System.out.println("▶ [케이스 6] MonsterFactory + CombatEngine 공방 + 유효 최대 체력(160) 회복");
-        // 1) 화염 대도끼를 위해 가방에서 물약 하나를 버리고 양손 도끼로 갈아입기
-        hero.getInventory().removeItem(hero.getInventory().getItems().get(2)); // 물약1 버림 -> 9/10
-        hero.equipFromInventory(twoHandAxe); // 이제 주무기가 화염 대도끼(FIRE, +25공격, +5추가공격)
-        hero.equipFromInventory(chest);      // 다시 생명의 판금 갑주(HP+30, 방어12) 착용
-
-        System.out.println(hero.getEquipment().printEquipmentStatus());
-
-        // 2) 스켈레톤 병사 생성 (대지 속성 갑주 방어 12, 대지 속성 검 공격 10)
-        Character skeleton = MonsterFactory.create(MonsterType.SKELETON_SOLDIER);
-        System.out.println("적 등장: " + skeleton.getName() + " (HP: " + skeleton.getCurrentHp() + ", 힘: " + skeleton.getStrength() + ")");
-
-        // 3) 아더왕(화염) -> 스켈레톤(대지) 공격! (1.5배 상성 + 힘29 + 무기25 + 반지보너스5)
-        CombatEngine.executeAttack(hero, skeleton);
-        // 4) 살아있다면 스켈레톤 -> 아더왕 반격! (아더왕의 투구+갑주+장화 합산 방어력으로 감쇄 확인)
-        if (skeleton.isAlive()) {
-            CombatEngine.executeAttack(skeleton, hero);
-        }
-
-        // 5) 체력 피해를 강제로 40 입힌 뒤 특급 포션으로 유효 최대 체력(160)까지 회복되는지 확인
-        hero.applyDamage(40);
-        System.out.println("피격 후 아더왕 HP: " + hero.getCurrentHp() + "/" + hero.getEffectiveMaxHp());
-        hero.useItem(new HealingPotion("특급 물약", 1, 200, 100)); // 130이 아니라 160까지 차야 성공!
-        System.out.println();
-
-
-        // ------------------------------------------------------------------
-        // [테스트 7] 쌍수 무기(Dual Wield) 장착 및 공격 확인
-        // ------------------------------------------------------------------
-        System.out.println("▶ [케이스 7] 쌍수 무기 닌자 생성 및 장착 확인");
-        Character ninja = new Character("그림자 닌자", Profession.ROGUE, 80, 15, 100, 15);
-        Weapon katana = new Weapon("닌자도", WeaponCategory.SWORD, WeaponGrip.ONE_HANDED, 14, 7, ElementType.NORMAL);
-        Weapon kunai = new Weapon("암살 단검", WeaponCategory.DAGGER, WeaponGrip.ONE_HANDED, 8, 4, ElementType.FIRE);
-
-        ninja.equip(katana); // MAIN_HAND 자동 배정
-        ninja.equip(kunai);  // OFF_HAND 자동 배정!
-        System.out.println(ninja.getEquipment().printEquipmentStatus());
-
-        Character dummyGoblin = MonsterFactory.create(MonsterType.GOBLIN_WARRIOR);
-        CombatEngine.executeAttack(ninja, dummyGoblin);
-
-
+    private static void printSummary(Character c) {
+        System.out.printf("  - %-16s | HP: %3d | MP: %3d | 힘: %2d | 지능: %2d | 속도: %2d%n",
+                c.getName(), c.getMaxHp(), c.getMaxMp(), c.getStrength(), c.getIntelligence(), c.getSpeed());
     }
 
 }

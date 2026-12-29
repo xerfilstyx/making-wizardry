@@ -1,6 +1,7 @@
 package combat;
 
 import character.Character;
+import character.*;
 import event.*;
 import exception.*;
 import item.*;
@@ -11,7 +12,171 @@ import java.util.*;
 
 public class CombatEngine {
 
-    public static List<AttackResult> executeAttack(character.Character attacker, Character target) {
+    public static List<AttackResult> castHealingSpell(Character caster, Character singleTarget, Spell spell, Party allyParty) {
+
+        // 1. 시전자의 생존 및 마법 습득 여부 검증
+        if (!caster.isAlive()) {
+            throw new GameRuleException(
+                    ErrorCode.DEAD_ACTION, caster.getName() + " 은(는) 사망한 상태입니다."
+            );
+        }
+
+        if (!caster.knowSpell(spell)) {
+            throw new GameRuleException(ErrorCode.SPELL_NOT_LEARNED);
+        }
+
+        // 2. 마법의 대상 검증: 마법 대상이 모든 적 / 단일 적인 경우 예외 처리
+        if (spell.getTargetType() == SpellTargetType.ALL_ENEMIES || spell.getTargetType() == SpellTargetType.SINGLE_ENEMY) {
+            throw new GameRuleException(ErrorCode.INVALID_SPELL_TARGET);
+        }
+
+        // 3. 단일 대상 마법일 때만 singleTarget 검사 (null과 사망 메시지 분리!)
+        if (spell.getTargetType() == SpellTargetType.SINGLE_ALLY) {
+            if (singleTarget == null) {
+                throw new GameRuleException(ErrorCode.INVALID_SPELL_TARGET, "단일 치유 마법의 대상이 지정되지 않았습니다.");
+            }
+            if (!singleTarget.isAlive()) {
+                throw new GameRuleException(ErrorCode.DEAD_ACTION, "이미 쓰러진 대상을 치유할 수 없습니다.");
+            }
+        }
+
+        // 4. 광역 마법일 때만 allyParty 검사
+        if (spell.getTargetType() == SpellTargetType.ALL_ALLIES) {
+            if (allyParty == null || allyParty.isAllWipedOut()) {
+                throw new GameRuleException(ErrorCode.PARTY_WIPED_OUT, "치유할 아군 파티가 없거나 전멸한 상태입니다.");
+            }
+        }
+
+        // 5. 마나 부족 검사
+        if (caster.getCurrentMp() < spell.getMpCost()) {
+            throw new GameRuleException(ErrorCode.INSUFFICIENT_MANA);
+        }
+
+        // 6. 모든 검증을 통과했으므로 마나 딱 1회 차감!
+        caster.consumeMp(spell.getMpCost());
+
+        // 7. 마법 실행 (castSingleSpell 내부의 consumeMp는 제거된 상태여야 함!)
+        List<AttackResult> results = new ArrayList<>();
+        if (spell.getTargetType() == SpellTargetType.SINGLE_ALLY) {
+            results.add(castSingleHealingSpell(caster, singleTarget, spell));
+        } else if (spell.getTargetType() == SpellTargetType.ALL_ALLIES) {
+            for (Character ally : allyParty.getMembers()) {
+                if (!ally.isAlive()) continue;
+                results.add(castSingleHealingSpell(caster, ally, spell));
+            }
+        }
+
+        return results;
+
+    }
+
+    // 치유 마법 시전 로직을 보조할 전담 헬퍼 메서드
+    private static AttackResult castSingleHealingSpell(Character caster, Character target, Spell spell) {
+
+        // 마법 위력 계산: 치유 마법은 지능 수치의 1.75배 가산
+        int healingSpellPower = spell.getBasePower() + (int) (caster.getEffectiveIntelligence() * 1.75);
+
+        // 캐릭터 객체에 최종 회복량을 전달하여 치유
+        target.heal(healingSpellPower);
+
+        return new AttackResult(caster.getName(), target.getName(), healingSpellPower, 1.0, !target.isAlive());
+
+    }
+
+    public static List<AttackResult> castOffensiveSpell(Character caster, Character singleTarget, Spell spell, Party enemyParty) {
+
+        // 1. 시전자의 생존 및 마법 습득 여부 검증
+        if (!caster.isAlive()) {
+            throw new GameRuleException(
+                    ErrorCode.DEAD_ACTION, caster.getName() + " 은(는) 사망한 상태입니다."
+            );
+        }
+
+        if (!caster.knowSpell(spell)) {
+            throw new GameRuleException(ErrorCode.SPELL_NOT_LEARNED);
+        }
+
+        // 2. 마법의 대상 검증: 마법 대상이 모든 동료 / 단일 동료인 경우 예외 처리
+        if (spell.getTargetType() == SpellTargetType.ALL_ALLIES || spell.getTargetType() == SpellTargetType.SINGLE_ALLY) {
+            throw new GameRuleException(ErrorCode.INVALID_SPELL_TARGET);
+        }
+
+        // 3. 단일 대상 마법일 때만 singleTarget 검사 (null과 사망 메시지 분리!)
+        if (spell.getTargetType() == SpellTargetType.SINGLE_ENEMY) {
+            if (singleTarget == null) {
+                throw new GameRuleException(ErrorCode.INVALID_SPELL_TARGET, "단일 공격 마법의 대상이 지정되지 않았습니다.");
+            }
+            if (!singleTarget.isAlive()) {
+                throw new GameRuleException(ErrorCode.DEAD_ACTION, "이미 쓰러진 대상을 공격할 수 없습니다.");
+            }
+        }
+
+        // 4. 광역 마법일 때만 enemyParty 검사
+        if (spell.getTargetType() == SpellTargetType.ALL_ENEMIES) {
+            if (enemyParty == null || enemyParty.isAllWipedOut()) {
+                throw new GameRuleException(ErrorCode.PARTY_WIPED_OUT, "공격할 적 파티가 없거나 전멸한 상태입니다.");
+            }
+        }
+
+        // 5. 마나 부족 검사
+        if (caster.getCurrentMp() < spell.getMpCost()) {
+            throw new GameRuleException(ErrorCode.INSUFFICIENT_MANA);
+        }
+
+        // 6. 모든 검증을 통과했으므로 마나 딱 1회 차감!
+        caster.consumeMp(spell.getMpCost());
+
+        // 7. 마법 실행 (castSingleSpell 내부의 consumeMp는 제거된 상태여야 함!)
+        List<AttackResult> results = new ArrayList<>();
+        if (spell.getTargetType() == SpellTargetType.SINGLE_ENEMY) {
+            results.add(castSingleSpell(caster, singleTarget, spell));
+        } else if (spell.getTargetType() == SpellTargetType.ALL_ENEMIES) {
+            for (Character enemy : enemyParty.getMembers()) {
+                if (!enemy.isAlive()) continue;
+                results.add(castSingleSpell(caster, enemy, spell));
+            }
+        }
+
+        return results;
+
+    }
+
+    // castOffensiveSpell()을 보조하는 헬퍼 메서드
+    private static AttackResult castSingleSpell(Character caster, Character target, Spell spell) {
+
+        // 마법 위력 계산: 지능 수치의 1.5배 가산
+        int spellPower = spell.getBasePower() + (int) (caster.getEffectiveIntelligence() * 1.5);
+
+        // 속성 배율 및 최종 피해량 계산
+        double elementMultiplier = calculateSpellElementMultiplier(target, spell);
+        int finalSpellDamage = calculateFinalSpellDamage(target, spellPower, elementMultiplier);
+
+        // 캐릭터 객체에 최종 피해량을 전달하여 적용
+        target.applyDamage(finalSpellDamage);
+
+        return new AttackResult(caster.getName(), target.getName(), finalSpellDamage, elementMultiplier, !target.isAlive());
+
+    }
+
+    // 시전자의 주문, 방어자가 착용한 방어구의 속성 우위에 따른 속성 배율 계산
+    private static double calculateSpellElementMultiplier(Character target, Spell spell) {
+        // 맨손 공격인 경우 NORMAL 속성 부여
+        ElementType attackElement = (spell != null)
+                ? spell.getElement() : ElementType.NORMAL;
+        ElementType defenseElement = (target.getEquipment().getDefenseElement() != null)
+                ? target.getEquipment().getDefenseElement() : ElementType.NORMAL;
+        return attackElement.getDamageMultiplier(defenseElement);
+    }
+
+    // 주문의 공격력 및 속성 배율, 방어자 방어력에 따른 최종 피해량 계산
+    private static int calculateFinalSpellDamage(Character target, int spellPower, double elementMultiplier) {
+        int calculatedSpellDamage = (int) (spellPower * elementMultiplier);
+        int defense = Math.max(target.getEquipment().getTotalDefense(), 0);
+        // 물리 방어력의 1/3만 차감하여 최종 피해량 계산
+        return Math.max(1, calculatedSpellDamage - defense / 3);
+    }
+
+    public static List<AttackResult> executeAttack(Character attacker, Character target) {
 
         // 1. 생존 여부 검증
         if (!attacker.isAlive()) {

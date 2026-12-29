@@ -5,8 +5,10 @@ package item;
 public enum StatType {
 
     MAX_HP("최대 체력"),
+    MAX_MP("최대 마나"),
     MAX_STAMINA("최대 스태미너"),
     STRENGTH("힘"),
+    INTELLIGENCE("지능"),
     SPEED("속도"),
     DEFENSE("방어력"),
     BONUS_DAMAGE("추가 공격력");

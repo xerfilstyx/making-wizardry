@@ -1,39 +1,67 @@
 package character;
 
+import combat.Spell;
 import item.*;
 import exception.*;
 
-import java.util.List;
+import java.util.*;
 
 public class Character {
 
     private final String name;
+    private final Race race;
     private final Profession profession;
     private final Inventory inventory = new Inventory(10);
     private final Equipment equipment = new Equipment();
+    private final Set<Spell> spellbook = EnumSet.noneOf(Spell.class);
 
     private int maxHp;
+    private int maxMp;
     private int currentHp;
+    private int currentMp;
     private int strength;
+    private int intelligence;
     private int speed;
     private boolean isAlive;
     private int maxStamina;
     private int currentStamina;
 
-    public Character(String name, Profession profession,
-                     int maxHp, int strength, int maxStamina, int speed) {
+    public Character(String name, Race race, Profession profession,
+                     int maxHp, int maxMp,
+                     int strength, int intelligence, int maxStamina, int speed) {
         this.name = name;
         this.profession = profession;
-        this.maxHp = (int) (maxHp * profession.getHpMultiplier());
+        this.race = race;
+        this.maxHp = (int) (maxHp * profession.getHpMultiplier() * race.getHpMultiplier());
         this.currentHp = this.maxHp;
-        this.strength = (int) (strength * profession.getStrengthMultiplier());
-        this.speed = (int) (speed * profession.getSpeedMultiplier());
+        this.maxMp = (int) (maxMp * profession.getMpMultiplier() * race.getMpMultiplier());
+        this.currentMp = this.maxMp;
+        this.strength = (int) (strength * profession.getStrengthMultiplier() * race.getStrengthMultiplier());
+        this.intelligence = (int) (intelligence * profession.getIntelligenceMultiplier() * race.getIntelligenceMultiplier());
+        this.speed = (int) (speed * profession.getSpeedMultiplier() * race.getSpeedMultiplier());
         this.isAlive = true;
         this.maxStamina = maxStamina;
         this.currentStamina = this.maxStamina;
     }
 
     // 캐릭터의 상태를 제어하는 메서드들
+
+    // 마법 사용 메서드 구현
+    public boolean knowSpell(Spell spell) {
+        return spellbook.contains(spell);
+    }
+
+    public void learnSpell(Spell spell) {
+
+        if (!this.isAlive) {
+            throw new GameRuleException(
+                    ErrorCode.DEAD_ACTION, this.name + "은(는) 사망한 상태여서 마법을 배울 수 없습니다."
+            );
+        }
+
+        spellbook.add(spell);
+
+    }
 
     // 아이템 사용 메서드 구현
     public void useItem(Usable item) {
@@ -124,6 +152,7 @@ public class Character {
     }
 
     public void heal(int amount) {
+
         if (!this.isAlive) {
             throw new GameRuleException(
                     ErrorCode.DEAD_ACTION, this.name + "은(는) 이미 쓰러져 있어 일반 치료로는 회복할 수 없습니다."
@@ -139,6 +168,7 @@ public class Character {
     }
 
     public void recoverStamina(int amount) {
+
         if (!this.isAlive) {
             throw new GameRuleException(
                     ErrorCode.DEAD_ACTION, this.name + "은(는) 이미 쓰러져 있어 기력을 회복할 수 없습니다."
@@ -153,33 +183,68 @@ public class Character {
 
     }
 
+    public void recoverMp(int amount) {
+
+        if (!this.isAlive) {
+            throw new GameRuleException(
+                    ErrorCode.DEAD_ACTION, this.name + "은(는) 이미 쓰러져 있어 마나를 회복할 수 없습니다."
+            );
+        }
+
+        int effectiveMaxMp = getEffectiveMaxMp();
+
+        this.currentMp = Math.min(this.currentMp + amount, effectiveMaxMp);
+
+        System.out.println(this.name + "의 마나가 회복되었습니다. (현재 마나: " + this.currentMp + "/" + effectiveMaxMp + ")");
+
+    }
+
     public void consumeStamina(int amount) {
+
+        int effectiveMaxStamina = getEffectiveMaxStamina();
 
         this.currentStamina -= amount;
 
-        System.out.println(this.name + "의 기력이 소모됩니다. (현재 기력: " + this.currentStamina + "/" + this.maxStamina + ")");
+        System.out.println(this.name + "의 기력이 소모됩니다. (현재 기력: " + this.currentStamina + "/" + effectiveMaxStamina + ")");
+
+    }
+
+    public void consumeMp(int amount) {
+
+        int effectiveMaxMp = getEffectiveMaxMp();
+
+        this.currentMp -= amount;
+
+        System.out.println(this.name + "의 마나가 소모됩니다. (현재 마나: " + this.currentMp + "/" + effectiveMaxMp + ")");
 
     }
 
     public String getName() { return name; }
+    public Race getRace() { return race; }
+    public Profession getProfession() { return profession; }
+    public Inventory getInventory() { return inventory; }
+    public Equipment getEquipment() { return equipment; }
+    public Set<Spell> getSpellbook() { return Collections.unmodifiableSet(spellbook); }
+
     public int getCurrentHp() { return currentHp; }
     public int getMaxHp() { return maxHp; }
+    public int getCurrentMp() { return currentMp; }
+    public int getMaxMp() { return maxMp; }
     public int getCurrentStamina() { return currentStamina; }
     public int getMaxStamina() { return maxStamina; }
     public boolean isAlive() { return isAlive; }
     public int getStrength() { return strength; }
+    public int getIntelligence() { return intelligence; }
     public int getSpeed() { return speed; }
-
-    public Profession getProfession() { return profession; }
-    public Inventory getInventory() { return inventory; }
-    public Equipment getEquipment() { return equipment; }
 
     // 유효 스탯 메서드
     public int getEffectiveMaxHp() { return getMaxHp() + this.equipment.getTotalStatBonus(StatType.MAX_HP); }
+    public int getEffectiveMaxMp() { return getMaxMp() + this.equipment.getTotalStatBonus(StatType.MAX_MP); }
     public int getEffectiveMaxStamina() { return getMaxStamina() + this.equipment.getTotalStatBonus(StatType.MAX_STAMINA); }
     public int getEffectiveStrength() {
         return getStrength() + this.equipment.getTotalStatBonus(StatType.STRENGTH);
     }
+    public int getEffectiveIntelligence() { return getIntelligence() + this.equipment.getTotalStatBonus(StatType.INTELLIGENCE); }
     public int getEffectiveSpeed() { return getSpeed() + this.equipment.getTotalStatBonus(StatType.SPEED); }
 
 }
