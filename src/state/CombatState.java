@@ -10,9 +10,11 @@ import java.util.PriorityQueue;
 public class CombatState implements GameState {
 
     private final Party monsterParty;
+    private final int totalExpReward;
 
-    public CombatState(Party monsterParty) {
-        this.monsterParty = monsterParty;
+    public CombatState(Encounter encounter) {
+        this.monsterParty = encounter.monsterParty();
+        this.totalExpReward = encounter.totalExpReward();
     }
 
     @Override
@@ -75,7 +77,17 @@ public class CombatState implements GameState {
 
                 // 3. 전투 종료 판정
                 if (monsterParty.isAllWipedOut()) {
-                    System.out.println("\n🎉 [전투 승리!] 모든 적을 물리쳤습니다!");
+                    System.out.println("\n🎉 [전투 승리!] 모든 적을 물리쳤습니다! 총 " + totalExpReward + " EXP를 획득하였습니다.");
+
+                    // 전투 승리 판정시 살아남은 아군 파티에게 경험치 분배
+                    int alivePlayersCount = (int) playerParty.getMembers().stream()
+                            .filter(Character::isAlive).count();
+                    int expAwardPerPlayer = Math.max(1, totalExpReward / Math.max(1, alivePlayersCount));
+
+                    for (Character p : playerParty.getMembers()) {
+                        if (p.isAlive()) ProgressionService.awardExp(p, expAwardPerPlayer);
+                    }
+
                     context.changeState(new ExplorationState()); // 탐험 상태로 복귀!
                 } else if (playerParty.isAllWipedOut()) {
                     System.out.println("\n💀 [전멸...] 아군 파티가 모두 쓰러졌습니다. Game Over.");

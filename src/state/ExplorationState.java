@@ -1,7 +1,7 @@
 package state;
 
 import character.Character;
-import character.Party;
+import combat.Encounter;
 import combat.EncounterService;
 import world.*;
 
@@ -157,8 +157,8 @@ public class ExplorationState implements GameState {
         // 몬스터 파티 인카운터 서비스와 몬스터 팩토리로 랜덤한 몬스터 파티 생성(40%의 확률)
         if (Math.random() * 100 <= 40) {
             System.out.println("\n⚠️ 발소리를 듣고 어둠 속에서 광란에 찬 웃음소리가 울려 퍼집니다!");
-            Party monsterParty = EncounterService.generateEncounter(3);
-            context.changeState(new CombatState(monsterParty));
+            Encounter encounter = EncounterService.generateEncounter(3);
+            context.changeState(new CombatState(encounter));
         } else {
             System.out.println("\n👣 발걸음을 옮긴 곳에는 알 수 없는 정적만이 가득합니다.");
             renderFirstPersonView(context);

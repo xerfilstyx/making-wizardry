@@ -15,6 +15,9 @@ public class Character {
     private final Equipment equipment = new Equipment();
     private final Set<Spell> spellbook = EnumSet.noneOf(Spell.class);
 
+    private int level = 1;
+    private int exp = 0;
+
     private int maxHp;
     private int maxMp;
     private int currentHp;
@@ -46,7 +49,54 @@ public class Character {
 
     // 캐릭터의 상태를 제어하는 메서드들
 
+    // 경험치와 레벨업 관련 메서드
+    public void addExp(int amount) { this.exp += amount; }
+
+    public void consumeExpForLevelUp(int requiredExp) {
+        this.exp -= requiredExp;
+        this.level++;
+    }
+
+    public void applyLevelUp(int hpGain, int mpGain, int stamGain, int strGain, int intGrain, int spdGain) {
+        this.maxHp += hpGain;
+        this.maxMp += mpGain;
+        this.maxStamina += stamGain;
+        this.strength += strGain;
+        this.intelligence += intGrain;
+        this.speed += spdGain;
+        // 레벨업 시 현재 체력, 마나, 기력도 최대로 회복하도록 설정
+        this.currentHp = this.getEffectiveMaxHp();
+        this.currentMp = this.getEffectiveMaxMp();
+        this.currentStamina = this.getEffectiveMaxStamina();
+    }
+
     // 마법 사용 메서드 구현
+    public Spell applyLevelUpSpells() {
+        // 해당 로직은 일단 캐릭터에 넣어놨지만, 이들은 궁극적으로는 각 개별 직업에서 일단 관리해야 하는 것 아닌지 의문?
+        Spell spell = null;
+        if (this.profession == Profession.MAGE) {
+            if (this.level == 2) {
+                spell = Spell.ICE_LANCE;
+                learnSpell(spell);
+            }
+            if (this.level == 4) {
+                spell = Spell.FIREBALL;
+                learnSpell(spell);
+            }
+        }
+        if (this.profession == Profession.PRIEST) {
+            if (this.level == 2) {
+                spell = Spell.HEAL_WOUNDS;
+                learnSpell(spell);
+            }
+            if (this.level == 4) {
+                spell = Spell.GROUP_HEAL;
+                learnSpell(spell);
+            }
+        }
+        return spell;
+    }
+
     public boolean knowSpell(Spell spell) {
         return spellbook.contains(spell);
     }
@@ -225,6 +275,9 @@ public class Character {
     public Inventory getInventory() { return inventory; }
     public Equipment getEquipment() { return equipment; }
     public Set<Spell> getSpellbook() { return Collections.unmodifiableSet(spellbook); }
+
+    public int getLevel() { return level; }
+    public int getExp() { return exp; }
 
     public int getCurrentHp() { return currentHp; }
     public int getMaxHp() { return maxHp; }

@@ -1,5 +1,7 @@
 package event;
 
+import combat.Spell;
+
 public class ConsoleLogListener implements GameEventListener {
 
     @Override
@@ -17,6 +19,16 @@ public class ConsoleLogListener implements GameEventListener {
 
             if (attack.isTargetKilled()) {
                 System.out.println("☠️ [사망] " + attack.targetName() + "이(가) 전사했습니다!");
+            }
+
+        }
+
+        if (event instanceof LevelUpEvent lvl) {
+
+            System.out.println("🎉 [레벨 업!] " + lvl.characterName() + "이(가) [Lv. " + lvl.newLevel() + "]에 도달했습니다!");
+
+            if (lvl.unlockedSpell() instanceof Spell spell) {
+                System.out.println("다음의 마법을 습득하였습니다: " + spell.getDisplayName());
             }
 
         }
