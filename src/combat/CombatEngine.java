@@ -178,7 +178,7 @@ public class CombatEngine {
 
     public static List<AttackResult> executeAttack(Character attacker, Character target) {
 
-        // 1. 생존 여부 검증
+        // 생존 여부 검증
         if (!attacker.isAlive()) {
             throw new GameRuleException(
                     ErrorCode.DEAD_ACTION, attacker.getName() + "은(는) 사망한 상태에서 행동할 수 없습니다."
@@ -188,6 +188,13 @@ public class CombatEngine {
         if (!target.isAlive()) {
             throw new GameRuleException(
                     ErrorCode.INVALID_TARGET, target.getName() + "은(는) 유효한 대상이 아닙니다."
+            );
+        }
+
+        // 공격자의 상태이상(마비)시 공격 불가
+        if (attacker.hasStatus(StatusEffect.PARALYSIS)) {
+            throw new GameRuleException(
+                    ErrorCode.PARALYZED, target.getName() + "은(는) 마비 상태에서 행동할 수 없습니다."
             );
         }
 
@@ -218,27 +225,57 @@ public class CombatEngine {
 
         // 공격 전 기력 소모
         calculateConsumedStamina(attacker, weapon);
-        // 공격력 계산
-        int totalAttackPower = (int) (calculateTotalAttackPower(attacker, weapon) * damageScale);
-        // 공격력 속성 계산
-        double elementMultiplier = calculateElementMultiplier(target, weapon);
-        // 최종 공격력 계산
-        int finalDamage = calculateFinalDamage(target, totalAttackPower, elementMultiplier);
 
-        // 대상에 최종 공격력 피해
+        boolean isHit = calculateAttackHitChance(attacker, target);
+        double elementMultiplier = 1.0;
+        int finalDamage = 0;
+        boolean isCritical = false;
+
+        // 공격 적중 여부 판단
+        if (isHit) {
+            // 공격력 계산
+            int totalAttackPower = (int) (calculateTotalAttackPower(attacker, weapon) * damageScale);
+            // 공격력 속성 계산
+            elementMultiplier = calculateElementMultiplier(target, weapon);
+            // 최종 공격력 계산
+            finalDamage = calculateFinalDamage(target, totalAttackPower, elementMultiplier);
+            // 산정된 데미지는 일정 확률로 크리티컬 데미지 처리
+            isCritical = calculateAttackCriticalChance(attacker);
+            if (isCritical) {
+                finalDamage = (int) (finalDamage * 1.5);
+            }
+        }
+
+        // 대상에 최종 공격력 피해. 적중하지 않으면(!isHit) 0 데미지 계산
         target.applyDamage(finalDamage);
 
         // 공격 DTO 및 이벤트 발송
-        AttackResult result = new AttackResult(attacker.getName(), target.getName(), finalDamage, elementMultiplier, !target.isAlive());
+        AttackResult result = new AttackResult(attacker.getName(), target.getName(),
+                isHit, isCritical, finalDamage, elementMultiplier, !target.isAlive());
 
         // 타격할 때마다 이벤트 버스에 방송! (1타면 1번, 2타면 2번 로그가 알아서 찍힘!)
         EventBus.publish(new AttackEvent(
-                result.attackerName(), result.targetName(), result.damage(),
+                result.attackerName(), result.targetName(),
+                result.isHit(), result.isCritical(), result.damage(),
                 result.hasElementalAdvantage(), result.isTargetKilled()
         ));
 
         return result;
 
+    }
+
+    // 공격자와 방어자의 속도를 고려하여 기본 85%, 최소 30%, 최대 98%로 랜덤한 적중 계산
+    private static boolean calculateAttackHitChance(Character attacker, Character target) {
+        double rawChance = 85.0 + (attacker.getEffectiveSpeed() - target.getEffectiveSpeed()) * 1.5;    // 기본 85% 확률
+        double hitChance = Math.clamp(rawChance, 30.0, 98.0);   // 최소 30%, 최대 98%의 확률 내에서 적중 확률 계산
+        return (Math.random() * 100) < hitChance;
+    }
+
+    // 공격자의 공격이 크리티컬인지를 계산. 도둑 직업은 25%, 나머지는 10%
+    private static boolean calculateAttackCriticalChance(Character attacker) {
+        double criticalChance = (attacker.getProfession().equals(Profession.ROGUE))
+                ? 25.0 : 10.0;
+        return Math.random() * 100 < criticalChance;
     }
 
     // 공격자의 공격력 및 속성 배율, 방어자 방어력에 따른 최종 피해량 계산

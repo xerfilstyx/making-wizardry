@@ -12,99 +12,131 @@ import java.util.*;
 
 public class GameApp {
 
-    // 레벨업 시스템 구축 + 복습 과제
+    // 상태이상 시스템 구축 + 복습 과제
 
     /*
 
-    1. 역할 분리: Character vs ProgressionService (통제와 적용의 분리)
-    질문자님께서 표현하신 *"능력치 증가량을 통제, 적용하는 로직"*을 깔끔하게 나누면 CombatEngine과 완벽한 대칭을 이룹니다:
-        - Character (적용 주체): 자신의 level과 exp 상태만 들고 있다가, 외부에서 확정된 증가치를 넘겨주면(applyLevelUp(hpGain, mpGain, ...)) 묵묵히 자기 스탯에 더합니다.
-        - ProgressionService (통제 두뇌): 경험치 요구량 공식(100 * level), 종족×직업별 스탯 증가량 계산, 레벨별 신규 마법 자동 습득, 그리고 LevelUpEvent 발행을 전담합니다!
+    1. 코드 리뷰를 통해 본 중간 개선 방향
 
-    2. 다중 레벨업(Multi-Level Up)의 함정: if가 아니라 while!
-    보스 몬스터를 잡아 경험치 350을 한 번에 얻었을 때를 생각해 보십시오 (1->2 필요 100, 2->3 필요 200):
-    if (exp >= nextExp)로 짜면 Lv.2만 되고 경험치가 250/200으로 넘친 채 멈추는 버그가 납니다.
-    반드시 while (character.getExp() >= requiredExp) 루프를 돌아야 한 번에 2레벨, 3레벨씩 연속 레벨업이 정상 처리됩니다!
+    ### 1. 레거시 RPG(위저드리 8 · D&D) 대비 반드시 보강되어야 할 핵심 3가지
 
-    3. 작은 숫자의 함정: (int) 버림 vs Math.round()
-    레벨업당 기본 상승치가 작을 때(예: 기본 힘 +3, 기본 속도 +2), 기존처럼 (int) 강제 형변환(소수점 무조건 버림)을 쓰면 치명적인 손실이 발생합니다:
-    드워프 전사(1.2 * 1.2 = 1.44): 2 * 1.44 = 2.88 ➔ (int)로 버리면 고작 **2**가 되어 버립니다!
-    따라서 성장량 계산 시에는 **(int) Math.max(1, Math.round(기본증가치 * 종족배율 * 직업배율))**처럼 **반올림(Math.round)과 최소 +1 보장(Math.max(1, ...))**을 쓰는 것이 정석입니다.
+        #### ① 전투 '턴(Turn)'의 진짜 구조: "일괄 자동 타격" ➔ "명령 예약(Planning) & 일괄 실행(Resolution)"
+        질문자님께서 정확히 짚으셨습니다! 현재 `CombatState`의 가장 큰 한계는 이것입니다:
+        *   지금은 플레이어가 `FIGHT`를 누르면 **파티원 전원이 묻지도 따지지도 않고 앞줄 적에게 평타(`executeAttack`)만 칩니다.**
+        *   기껏 `Spell`(파이어볼, 상처 치유)과 `HealingPotion`을 완벽하게 만들어 두셨는데, 정작 실전 전투 루프(`CombatState`) 안에서는 마법사도 지팡이질만 하고 사제도 힐을 못 씁니다!
+        *   **위저드리 8의 정통 턴 구조 (3단계 라운드 사이클):**
+            1. **명령 계획 단계 (Planning Phase):** 라운드 시작 시 살아있는 아군 1명씩 돌아가며 행동을 예약합니다.
+               *(예: 무라딘 ➔ `[1] 공격`, 실바나 ➔ `[2] 마법: 화염 구체`, 티란데 ➔ `[3] 물약` 또는 `[4] 방어`)*
+            2. **행동 실행 단계 (Resolution Phase):** 아군의 예약된 행동 객체(`CombatAction`)와 몬스터의 AI 행동을 **전부 `PriorityQueue`에 넣고 속도순으로 실행**합니다.
+            3. **라운드 종료 정산 (End-of-Turn Tick):** 모든 행동이 끝나면, **독(Poison) 데미지가 들어가고, 버프/디버프 남은 턴이 1씩 깎이며, 자연 기력이 소폭 회복**됩니다!
 
-    4. 레벨업 시 현재 체력/마나/기력 처리 규칙
-    레벨업을 해서 최대 체력이 +15 올랐는데 현재 체력은 그대로 50/100 -> 50/115면 플레이어 입장에서 김이 빠집니다.
-    전통적인 RPG 방식 2가지:
-        - 위저드리 스타일: 증가한 최대치만큼 현재 수치도 함께 올려주거나(currentHp += hpGain),
-        - 현대 RPG 스타일: 레벨업의 보상으로 HP/MP/스태미너를 새로운 최대치까지 완전 회복시켜 줍니다! (이번엔 구현도 깔끔하고 쾌감이 좋은 상승분 반영 후 전체 회복 또는 증가분만큼 즉시 가산 중 편한 쪽을 택하면 됩니다!)
+        #### ② 상태이상과 버프/디버프의 "지속 턴(Duration)" 관리
+        질문자님께서 `Spell.java`에 미리 만들어 두신 **`BUFF_WARCRY`(전투의 함성)**와 **`DEBUFF_CURSE_OF_AGONY`(고통의 저주)**가 아직 `CombatEngine`에서 미구현 상태입니다.
+        *   단순히 `Set<StatusEffect>`만 쓰면 *"독에 걸렸나 안 걸렸나"*만 알 수 있지, **"독이 앞으로 몇 턴 남았는가?"**를 알 수 없습니다.
+        *   실전 RPG에서는 **`EnumMap<StatusEffect, Integer>` (상태이상 종류 ➔ 남은 턴 수)**를 사용해야 3턴짜리 독이나 3턴짜리 전투의 함성이 턴마다 1씩 줄어들다(`3 -> 2 -> 1 -> 0`) 제때 풀리게 됩니다!
+        *   이것이 완성되어야 **`POISON`(매 턴 피해), `PARALYSIS`(행동 불능), `ATTACK_UP`(함성 버프), `DEFENSE_DOWN`(저주 디버프)**가 턴 시스템과 완벽히 맞물려 돌아갑니다.
 
-    [추가] Encounter 객체의 필요성
+        #### ③ "100% 명중 + 고정 데미지"의 단조로움 ➔ 확률(RNG)과 방어/회복 행동
+        *   **명중/회피와 치명타(Critical Hit):** 현재 `CombatEngine`은 무조건 100% 명중하고 데미지 숫자도 매번 똑같습니다. 속도가 빠른 **펠푸르 도적(`ROGUE`)**이 적의 칼을 날렵하게 회피하거나, 낮은 확률로 **치명타(1.5~2.0배, 닌자/도적은 확률 보너스!)**를 터뜨리고, 무기 데미지에 약간의 편차(예: `±15%` 또는 주사위 롤)가 들어가야 전투에 긴장감이 살아납니다!
+        *   **전투 중 스태미너 고갈 락아웃 문제:** 현재 몬스터든 아군이든 스태미너가 바닥나면 `InsufficientStaminaException`만 뜨면서 영원히 아무것도 못 하는 바보가 됩니다. 턴에 **`DEFEND`(방어 & 숨 고르기)** 행동을 추가해서, 그 턴에 받는 피해를 반감시키는 대신 스태미너를 +15~20 회복하도록 만들면 전략성이 살아납니다!
 
-    *"몬스터의 expReward를 Character에 넣자니 마땅한 자리가 없고, 그렇다고 기존 exp 필드에 넣자니 찝찝한데... 어떻게 푸는 게 좋을까요?"*라는 의문은,
-    현재 우리 프로젝트가 아군(영웅)과 적군(몬스터)을 모두 하나의 Character 클래스로 통합해서 쓰기 때문에 필연적으로 마주치게 되는 아주 전형적인 아키텍처 딜레마
+    ### 2. 최신 코드를 전제로 본 구조적 개선 포인트 4가지
 
-    방법 1: Encounter 레코드로 묶어서 전달하기 (가장 깔끔한 비파괴적 해법 - 추천!)
-    EncounterService가 몬스터 파티만 달랑 리턴하지 말고, 조우 정보 전체를 담은 Encounter 레코드를 만들어 CombatState에게 넘기는 방식으로,
-    Character 클래스에 몬스터 전용 필드(expReward)를 억지로 구겨 넣지 않아도 되므로 Character가 100% 깨끗하게 유지되며, 나중에 totalGoldReward나 전리품 목록도 여기에 얹을 수 있다는 확장의 장점이 있음
+    현재 코드에서 리팩토링하면 훨씬 견고해질 지점들입니다:
 
-    방법 2: Character에 expReward 필드를 그냥 두기
-    Character에 private int expReward = 0; 필드와 setExpReward()를 두고, MonsterFactory.create()에서 monster.setExpReward(type.getExpReward());로 꽂아주는 방식.
-    코드는 간결하나, 아군 영웅 객체 안에도 안 쓰는 expReward = 0 필드가 남는다는 문제가 있음
+        1. **`Party.printPartyStatus()` 정보 부족 및 버그:**
+           * 아까 확인했듯이 `getMaxHp()` 대신 **`getEffectiveMaxHp()`**를 써야 장비 보너스가 반영됩니다. -> 이미 수정됨
+           * 더불어 현재 **MP, 스태미너, 레벨, 그리고 걸려있는 상태이상(`[독:2턴]`)**까지 한눈에 보이도록 출력 정보를 업그레이드해야 합니다!
+        2. **`Character.applyLevelUpSpells()`의 위치 이전:**
+           * 지난번 질문자님이 짚으셨듯, `if (profession == MAGE)` 분기는 `Character`가 아니라 **`Profession` Enum 내부의 해금 테이블**로 옮기는 것이 훨씬 깔끔합니다.
+        3. **`CombatEngine`의 마법 시전 코드 중복 & 이벤트 확장:**
+           * `castOffensiveSpell`과 `castHealingSpell` 앞부분의 검증 로직이 거의 똑같이 중복되어 있습니다.
+           * 마법이나 치유가 나갔을 때도 `AttackEvent`만 쓰지 않고 `SpellCastEvent`나 `HealEvent` / `StatusEvent`를 발행하면 콘솔(및 향후 GUI) 로그가 훨씬 RPG다워집니다!
+        4. **탐험과 전투의 보상 고리 완성 (골드 & 층수 스케일링):**
+           * `EncounterService.generateEncounter(int floor)`가 인자로 `floor`를 받아놓고 전혀 안 쓰고 있습니다.
+           * 또한 아이템에 `goldValue`를 공들여 구현해 두셨는데 정작 파티의 **소지 골드(`gold`)**와 **몬스터 처치 시 골드/포션 드롭**이 없어서, 인벤토리가 비어 있는 상태입니다!
 
-    방법 3: Monster extends Character 상속 분리
-    영웅(Hero)과 몬스터(Monster)는 전투 스탯과 장비는 공유하지만(Character 또는 Combatant),
-        Hero만 가지는 것: level, exp, inventory
-        Monster만 가지는 것: expReward, dropTable, aiPattern
-    이처럼 별도로 나눌 기준이 발생하므로, 규모가 커지면 Character 아래에 Hero와 Monster를 상속으로 나누는 것도 정석적인 리팩토링 방향
+    2. 상태이상 시스템 구축시 알아야 할 개념
 
-    여기서는 방법 1에 따라 Encounter 레코드를 새로 생성하고, EncounterService.generateEncounter()가 기존 enemyParty에서 인카운터 자체를 생성하도록 변경하는 작업을 추가적으로 해 봅시다.
+    #### 1. `EnumMap`을 활용한 TTL(남은 턴) 관리와 `ConcurrentModificationException` 회피
+        단순히 "독에 걸렸는가?"(`boolean`)만 따진다면 `EnumSet`으로 충분하지만, **"독이 앞으로 몇 턴 남았는가?"**를 세려면 **`Map<StatusEffect, Integer>` (`EnumMap`)**가 필요합니다.
+        *   **중복 적용 시 `Math::max` 병합:** 2턴 남은 독에 3턴짜리 독을 또 맞으면 `activeEffects.merge(POISON, 3, Math::max);`로 더 긴 시간으로 갱신합니다.
+        *   **⚠️ 가장 중요한 자바 컬렉션 함정 (`ConcurrentModificationException`):**
+            턴이 끝날 때마다 모든 효과의 남은 턴을 `1`씩 깎고, `0`이 되면 맵에서 지워야 합니다. 이때 **일반 `for-each` 루프 안에서 `map.remove(key)`를 호출하면 자바는 즉시 예외를 던지며 터집니다!**
+            따라서 순회 중 안전하게 삭제하려면 반드시 **`Iterator`의 `it.remove()`** (또는 자바 8의 `removeIf`)를 써야 합니다:
+
+        ```java
+        // [간략 예시] 컬렉션 순회 중 안전하게 턴 차감 및 만료 삭제하기
+        Iterator<Map.Entry<StatusEffect, Integer>> it = activeEffects.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<StatusEffect, Integer> entry = it.next();
+            int remaining = entry.getValue() - 1;
+            if (remaining <= 0) {
+                it.remove(); // map.remove() 대신 반드시 Iterator의 remove() 사용!
+            } else {
+                entry.setValue(remaining);
+            }
+        }
+        ```
+
+    #### 2. 확률 클램핑(Clamping)과 난수 편차(Variance) 알고리즘
+        모든 공격이 100% 명중하고 매번 똑같은 숫자가 깎이면 시뮬레이션이 아니라 단순 덧셈기입니다. 게임에서는 두 가지 확률 공식을 씁니다:
+        *   **구간 고정 (`Math.clamp` — Java 21+ / 또는 `Math.max/min`):**
+            속도 차이에 따라 명중률을 계산하되, 아무리 느려도 최소 30%는 맞고 아무리 빨라도 최대 98%를 넘지 않게 가둡니다.
+            ```java
+            // [간략 예시] Java 21의 Math.clamp(값, 최소, 최대) 활용! (Java 17 이하면 Math.max/min 조합)
+            double rawChance = 85.0 + (attacker.getEffectiveSpeed() - target.getEffectiveSpeed()) * 1.5;
+            double hitChance = Math.clamp(rawChance, 30.0, 98.0);
+            boolean isHit = (Math.random() * 100) < hitChance;
+            ```
+        *   **범위 난수 편차:** 고정 데미지 대신 `0.85 ~ 1.15` 사이의 배율을 곱해 `±15%`의 주사위 손맛을 만듭니다: `0.85 + (Math.random() * 0.30)`.
+
+    #### 3. 동적 버프/디버프 보정 (원복 버그 원천 차단)
+        *   `WARCRY`(공격력 +8)나 `CURSE`(방어력 -5)가 걸렸을 때 **`Character.strength` 필드 자체를 더하고 빼면**, 나중에 마법이 풀릴 때 원복 숫자가 꼬이기 쉽습니다.
+        *   대신 **`Character`는 맵에 이름표(`WARCRY: 3턴`)만 쥐고 있고, `CombatEngine`이 데미지를 계산할 때마다 `if (attacker.hasStatus(WARCRY))`를 확인해 동적으로 가감**합니다. 3턴 뒤 `it.remove()`로 이름표가 지워지면 버프도 흔적 없이 깔끔히 사라집니다!
 
 
     [과제 요구사항]
-
-    1. Character.java에 성장 상태 및 적용 메서드 추가:
-        - 필드 추가: private int level = 1;, private int exp = 0;
-        - 메서드 추가:
-        public void addExp(int amount): this.exp += amount;
-        public void consumeExpForLevelUp(int requiredExp): this.exp -= requiredExp; this.level++;
-        public void applyLevelUp(int hpGain, int mpGain, int stamGain, int strGain, int intGain, int spdGain):
-            - 각 maxHp, maxMp, maxStamina, strength, intelligence, speed에 증가량을 더합니다.
-            - 현재 currentHp, currentMp, currentStamina도 각각 증가량만큼 더해줍니다(또는 유효 최대치로 풀 회복!).
-        - 게터 추가: getLevel(), getExp().
-
-    2. event/LevelUpEvent.java & ConsoleLogListener.java 확장:
-        - LevelUpEvent (Record, implements GameEvent): String characterName, int newLevel, int hpGain, int mpGain, int strGain, int intGain, int spdGain, Spell unlockedSpell (없으면 null).
-        - ConsoleLogListener: if (event instanceof LevelUpEvent lvl)을 추가해 "🎉 [레벨 업!] 아더왕이(가) Lv.2가 되었습니다! (HP+16, 힘+4...)" 및 마법 해금 알림 출력!
-
-    3. src/combat/ProgressionService.java (신규 성장 통제 엔진):
-        - public static int getRequiredExp(int currentLevel): 예) 100 * currentLevel (Lv.1->2는 100, Lv.2->3은 200)
-        - public static void awardExp(Character target, int gainedExp):
-            사망한 캐릭터(!target.isAlive())에게는 경험치를 주지 않고 종료(정통 위저드리 룰!).
-            target.addExp(gainedExp);
-            while (target.getExp() >= getRequiredExp(target.getLevel())) 루프 실행:
-                consumeExpForLevelUp(reqExp)
-                기본 성장치(hp=12, mp=10, stam=8, str=3, intel=3, spd=2)에 target.getRace()와 target.getProfession() 배율을 곱해 Math.round + Math.max(1, ...)로 증가량 산출!
-                target.applyLevelUp(...) 호출!
-                (보너스 기믹!) 레벨업 시 직업별 마법 자동 습득 체크:
-                    MAGE가 Lv.2 달성 시 ICE_LANCE, Lv.3 달성 시 FIREBALL 자동 learnSpell!
-                    PRIEST가 Lv.2 달성 시 HEAL_WOUNDS, Lv.3 달성 시 BUFF_WARCRY 자동 learnSpell!
-                EventBus.publish(new LevelUpEvent(...)) 발행!
-
-   4. MonsterType.java & CombatState.java 연동:
-        - MonsterType: 각 몬스터에 int expReward 필드 추가 (예: 고블린 정찰병 35, 고블린 전사 55, 스켈레톤 75, 화염 임프 60).
-        - CombatState: 적 전멸(monsterParty.isAllWipedOut()) 승리 판정 시, monsterParty의 모든 몬스터의 expReward를 합산해 아군 생존 파티원들에게 ProgressionService.awardExp(p, totalExp) 지급! (단독으로 몰아주거나 파티원 수로 N분의 1 분배 중 선택!)
-
-    5. 검증 테스트 (LevelUpTest.java 임시 main):
-        - 드워프 전사(Lv.1)와 엘프 마법사(Lv.1)를 생성합니다.
-        - 둘에게 한 번에 **350 EXP**를 지급(ProgressionService.awardExp)하여:
-        while 루프 덕분에 Lv.1 -> Lv.2 -> Lv.3 2단 연속 레벨업이 정상 작동하는지,
-        드워프 전사는 체력/힘 위주로, 엘프 마법사는 마나/지능 위주로 성장 수치가 갈리는지,
-        엘프 마법사가 Lv.2, Lv.3이 되면서 자동으로 ICE_LANCE와 FIREBALL을 마법책에 습득하는지 확인해 보세요!
+>
+> **1. `src/combat/StatusEffect.java` (Enum) & `ErrorCode` 확장:**
+> *   `StatusEffect`: `POISON("독")`, `PARALYSIS("마비")`, `WARCRY("전투의 함성")`, `CURSE("고통의 저주")` 정의 (`toString()`에서 한글명 반환).
+> *   `ErrorCode`: `PARALYZED("마비 상태여서 행동할 수 없습니다.")` 추가.
+>
+> **2. `Character.java`에 상태이상 관리 및 턴 정산(`tick`) 구현:**
+> *   필드: `private final Map<StatusEffect, Integer> activeEffects = new EnumMap<>(StatusEffect.class);`
+> *   메서드:
+>     *   `applyStatus(StatusEffect effect, int duration)`: 사망자가 아니면 `merge(..., Math::max)`로 적용.
+>     *   `hasStatus(StatusEffect effect)` / `getActiveEffects()` (`Collections.unmodifiableMap`).
+>     *   `tickStatusEffects()`:
+>         *   `hasStatus(POISON)`이면 독 피해 적용 (`Math.max(1, getEffectiveMaxHp() / 10)`만큼 `applyDamage()`).
+>         *   위의 **`Iterator` 안전 순회 알고리즘**으로 모든 상태이상의 남은 턴을 1씩 줄이고, 0 이하가 되면 안전하게 제거! *(사망 시 상태이상 전체 `clear()` 처리도 추가하면 좋습니다.)*
+>
+> **3. `event/AttackEvent` / `StatusEvent` & `ConsoleLogListener` 확장:**
+> *   `AttackEvent`: `boolean isHit`, `boolean isCritical` 필드를 추가하거나, 빗나갔을 때 `"💨 빗나감!"`과 치명타 때 `"💥 치명타!"`가 콘솔에 출력되도록 확장해 보세요!
+> *   `StatusEvent` (Record, `implements GameEvent`): 상태이상 부여 / 독 틱 피해 / 지속시간 만료 해제를 발행해 `ConsoleLogListener`가 출력하게 구성해 보세요. *(선택 시 `Character.tickStatusEffects()`나 `CombatEngine`에서 발행)*
+>
+> **4. `CombatEngine.java` 고도화 (확률 + 상태이상 + 버프/디버프 마법):**
+> *   **물리 공격 (`executeAttack` / `performSingleStrike`):**
+>     *   공격 전 `attacker.hasStatus(PARALYSIS)`면 `GameRuleException(ErrorCode.PARALYZED)` 예외 던지기!
+>     *   **명중 판정:** 위 예시의 `hitChance` 계산 후 빗나가면 스태미너는 소모되지만 데미지 `0` 처리 (`AttackEvent`로 빗나감 알림).
+>     *   **치명타 & 편차:** 명중 시 `ROGUE`는 `25%`, 그 외 직업은 `10%` 확률로 치명타(`1.5배`)! 최종 데미지에 `0.85 ~ 1.15` 편차 배율 적용!
+>     *   **버프/디버프 반영:** `WARCRY` 시 공격력 `+8`, `CURSE` 시 공격력 `0.8배` 및 방어력 `-5` (최소 0)!
+> *   **지원 마법 (`BUFF_WARCRY`) & 저주 마법 (`DEBUFF_CURSE_OF_AGONY`) 구현:**
+>     *   `BUFF_WARCRY` 시전 시 아군 파티 전원에게 `WARCRY` **3턴** 부여!
+>     *   `DEBUFF_CURSE_OF_AGONY` 시전 시 적 파티 전원에게 `CURSE` **3턴** 부여! *(기존 `castHealingSpell` / `castOffensiveSpell`을 `SpellEffectType`에 따라 분기하도록 확장해 보세요!)*
+>
+> **5. `Party.java` UI 보완 & 검증 테스트 (`StatusAndRngTest.java`):**
+> *   `Party.printPartyStatus()`: `getEffectiveMaxHp()`로 수정하고, 걸려있는 상태이상(`getActiveEffects()`)도 함께 표시!
+> *   테스트 시나리오에서 확인하실 것:
+>     1. **TTL 카운트다운:** 독(`3턴`)과 함성(`2턴`)을 건 뒤 `tickStatusEffects()`를 3번 호출하며 **예외(`ConcurrentModificationException`) 없이 독 데미지가 들어가고 2턴/3턴 후 각각 정확히 해제되는지** 확인!
+>     2. **마비 차단:** `PARALYSIS` 걸린 캐릭터가 공격 시 `PARALYZED` 예외로 막히는지 확인!
+>     3. **버프/디버프 & 확률 전투:** 함성(`WARCRY`)을 쓴 닌자와 저주(`CURSE`)에 걸린 적의 데미지 변화, 그리고 10회 연속 공격 시 **회피(Miss)와 치명타(Crit), 데미지 편차**가 다채롭게 터지는지 확인!
 
     */
 
     public static void main(String[] args) {
 
-        // 복습 과제: 레벨업 시스템 구축
+        // 복습 과제: 상태이상 시스템 구축
 
         EventBus.register(new ConsoleLogListener());
 

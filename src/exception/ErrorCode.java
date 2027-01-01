@@ -7,6 +7,7 @@ public enum ErrorCode {
     INSUFFICIENT_MANA("마나가 부족합니다."),
     INSUFFICIENT_STAMINA("기력이 부족합니다."),
     SPELL_NOT_LEARNED("습득하지 않은 마법입니다."),
+    PARALYZED("마비 상태에서 행동할 수 없습니다."),
     INVENTORY_FULL("저장 공간이 가득 찼습니다."),
     INVALID_TARGET("유효한 대상이 아닙니다."),
     INVALID_SPELL_TARGET("유효한 마법 대상이 아닙니다."),

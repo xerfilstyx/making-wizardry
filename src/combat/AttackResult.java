@@ -3,6 +3,8 @@ package combat;
 public record AttackResult(
         String attackerName,
         String targetName,
+        boolean isHit,
+        boolean isCritical,
         int damage,
         double multiplier,
         boolean isTargetKilled

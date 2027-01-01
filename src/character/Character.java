@@ -1,6 +1,6 @@
 package character;
 
-import combat.Spell;
+import combat.*;
 import item.*;
 import exception.*;
 
@@ -14,6 +14,7 @@ public class Character {
     private final Inventory inventory = new Inventory(10);
     private final Equipment equipment = new Equipment();
     private final Set<Spell> spellbook = EnumSet.noneOf(Spell.class);
+    private final Map<StatusEffect, Integer> activeEffects = new EnumMap<>(StatusEffect.class);
 
     private int level = 1;
     private int exp = 0;
@@ -48,6 +49,47 @@ public class Character {
     }
 
     // 캐릭터의 상태를 제어하는 메서드들
+
+    // 상태이상 및 턴 제어 관련 메서드
+    public void applyStatus(StatusEffect effect, int duration) {
+
+        if (!this.isAlive) {
+            throw new GameRuleException(
+                    ErrorCode.DEAD_ACTION, this.name + "은(는) 사망한 상태여서 더 이상 상태가 변경될 수 없습니다."
+            );
+        }
+
+        activeEffects.merge(effect, duration, Math::max);
+
+    }
+
+    public boolean hasStatus(StatusEffect effect) {
+        return activeEffects.containsKey(effect);
+    }
+
+    public void tickStatusEffects() {
+        // hasStatus(effect)에 따라 틱당 각종 효과 부여
+        if (this.hasStatus(StatusEffect.POISON)) {
+            this.applyDamage(
+                    Math.max(1, getEffectiveMaxHp() / 10)   // 최소 1, 최대 체력의 10%
+            );
+            // 독 데미지로 사망한 경우 상태이상 초기화
+            if (!this.isAlive) { activeEffects.clear(); }
+        }
+
+        // 각각의 상태(이상) 효과 처리가 끝난 후 남은 턴을 줄이기 위한 로직
+        Iterator<Map.Entry<StatusEffect, Integer>> it = activeEffects.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<StatusEffect, Integer> entry = it.next();
+            int remaining = entry.getValue() - 1;
+            if (remaining <= 0) {
+                it.remove(); // map.remove() 대신 반드시 Iterator의 remove() 사용!
+            } else {
+                entry.setValue(remaining);
+            }
+        }
+
+    }
 
     // 경험치와 레벨업 관련 메서드
     public void addExp(int amount) { this.exp += amount; }
@@ -275,6 +317,7 @@ public class Character {
     public Inventory getInventory() { return inventory; }
     public Equipment getEquipment() { return equipment; }
     public Set<Spell> getSpellbook() { return Collections.unmodifiableSet(spellbook); }
+    public Map<StatusEffect, Integer> getActiveEffects() { return Collections.unmodifiableMap(activeEffects); }
 
     public int getLevel() { return level; }
     public int getExp() { return exp; }
